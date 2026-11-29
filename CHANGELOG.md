@@ -3,6 +3,15 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.29.1 (2026-11-29)
+- A phoned unlock is bound only to one of the person's enrolled FIDO hardware keys (`sk-ssh-ed25519` or
+  `sk-ecdsa-sha2-nistp256`), for a target they hold a lease for at that edge: the desk and the checking signer both
+  refuse anything else with the reason. Before, the key fingerprint was free text, so whoever talked an approver into a
+  code could have their own key installed on the edge.
+- The phoned-unlock record and incident keep the full key fingerprint and the edge's nonce, so the officer can match
+  the edge's grant to the code read, and an approver may give a reason that is kept with it. `sk-ecdsa-sha2-nistp256`
+  hardware keys can be enrolled.
+
 ## 0.29.0 (2026-11-28)
 - Released after two candidates. 0.29.0-rc.2 passed its lab run from the published artifacts
   (docs/reviews/2026-11-28-rc2-lab-run.md): the suite, and an HA soak with three node kills and five edge cuts

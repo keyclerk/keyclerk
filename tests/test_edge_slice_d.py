@@ -68,8 +68,10 @@ def test_a_phoned_unlock_is_read_by_a_second_person_and_the_edge_computes_the_sa
                                 "unlock_key": UNLOCK_PUB, "unlock_approvers": [GINA, FINN],
                                 "targets": [{"target": "plc-ssh", "role": "operator", "entitlement": "admin-console"}]})
     assert desk.approve(W(INGRID), r["change_id"])["outcome"] == "applied"
-    with_proofs(desk, monkeypatch)                    # after the enrolment, which this test approves without proofs
-    body = {"person": ANN, "target": "plc-ssh", "key_fingerprint": "SHA256:abc", "nonce": "n-1", "minutes": 30}
+    from test_edge_two_node_end_unlock import FP, hardware_key
+    hardware_key(desk)                                 # the binding (0.29.1): a code binds only the person's own key
+    with_proofs(desk, monkeypatch)                    # after the enrolments, which this test approves without proofs
+    body = {"person": ANN, "target": "plc-ssh", "key_fingerprint": FP, "nonce": "n-1", "minutes": 30}
     assert call(base, "POST", f"/edges/{eid}/unlock", body, cookie="ann", csrf="c-ann", signed=False)[0] == 403   # not an approver
     assert call(base, "POST", f"/edges/{eid}/unlock", body, cookie="gina", csrf="c-gina", signed=False)[0] == 422   # no sign-in
     out = unlock(desk, GINA, eid, body)
@@ -77,10 +79,10 @@ def test_a_phoned_unlock_is_read_by_a_second_person_and_the_edge_computes_the_sa
     assert key["unlock_format"] == "kc-unlock-v2"
     node = E.key_id(E.public_hex(ek))
     edge_side = E.unlock_code(E.unlock_secret(UNLOCK, key["unlock_key"], UNLOCK_PUB, eid, node),
-                              eid, node, ANN, "SHA256:abc", "plc-ssh", "n-1", 30)
+                              eid, node, ANN, FP, "plc-ssh", "n-1", 30)
     assert out["code"] == edge_side and len(edge_side) == 10 and out["node"] == node
     other_node = E.unlock_code(E.unlock_secret(UNLOCK, key["unlock_key"], UNLOCK_PUB, eid, "0" * 16),
-                               eid, "0" * 16, ANN, "SHA256:abc", "plc-ssh", "n-1", 30)
+                               eid, "0" * 16, ANN, FP, "plc-ssh", "n-1", 30)
     assert other_node != edge_side                                                   # bound to the node (two per edge in the HA profile)
     with pytest.raises(Refusal):
         unlock(desk, GINA, eid, {**body, "key_fingerprint": "SHA256:a|b"})           # no field can shift into another

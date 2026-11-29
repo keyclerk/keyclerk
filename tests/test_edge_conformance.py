@@ -54,3 +54,14 @@ def test_the_other_families_give_the_recorded_verdicts():
     for fam in EC.FAMILIES:
         assert len(SET[fam]["cases"]) >= 3, fam
     assert any(c["expected"]["code"] for c in SET["unlock"]["cases"])
+
+
+
+
+def test_the_unlock_binding_family_covers_every_verdict():
+    """the phoned-unlock binding (0.29.1): an edge relies on these vectors; every verdict appears, and the reference agrees."""
+    from keyclerk import edge_conformance as EC
+    assert {c["expected"]["verdict"] for c in SET["unlock_binding"]["cases"]} == {
+        "bound", "format", "no_key", "not_enrolled", "software_key", "no_lease"}
+    assert any(c["expected"]["fingerprint"] is None for c in SET["ssh_fingerprint"]["cases"])
+    assert not [f for f in EC.failures(SET) if f.startswith(("unlock_binding", "ssh_fingerprint"))]

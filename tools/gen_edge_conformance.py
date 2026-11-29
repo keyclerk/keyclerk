@@ -167,6 +167,30 @@ def verifier_cases() -> dict:
                     "carried (edge protocol 1.6), an empty list when it has none", "cases": out}
 
 
+def unlock_binding_cases() -> tuple[list, list]:
+    """the phoned-unlock binding, KeyClerk 0.29.1: the fingerprint of a key line, as the edge computes it from the key
+    the person presents, and what a phoned unlock may be bound to."""
+    from keyclerk import edge_records as ER
+    sk = ("sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIKz7Jq4mWb5XoQnD2rT8vY1uL6eN3hF9pC0sA7"
+          "dG4kM2AAAABHNzaDo= ann@yubikey")
+    ecdsa = "sk-ecdsa-sha2-nistp256@openssh.com " + "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20" + "Q" * 69 + " ann@yubikey"
+    soft = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBk4bU2mPbJ6n0dO0eWq5d0q8v0k9s7rT1c2x3y4z5a6 ann@laptop"
+    other = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAI" + "B" * 71 + " eve@yubikey"   # 116 base64 characters: a whole key blob
+    fp = {n: ER.ssh_fingerprint(k) for n, k in (("sk", sk), ("ecdsa", ecdsa), ("soft", soft), ("other", other))}
+    prints = [{"name": n, "ssh_key": k} for n, k in (("sk-ssh-ed25519", sk), ("sk-ecdsa-sha2-nistp256", ecdsa),
+                                                     ("ssh-ed25519", soft), ("not a key line", "ssh-ed25519 !!!"))]
+    rows = [("the person's own hardware key, with a lease", [sk], fp["sk"], True),
+            ("an sk-ecdsa hardware key, with a lease", [soft, ecdsa], fp["ecdsa"], True),
+            ("another person's key", [sk], fp["other"], True),
+            ("no enrolled key", [], fp["sk"], True),
+            ("a software key", [soft], fp["soft"], True),
+            ("no lease for the target", [sk], fp["sk"], False),
+            ("not a fingerprint", [sk], "SHA256:abc", True),
+            ("an MD5 fingerprint", [sk], "MD5:aa:bb", True)]
+    binding = [{"name": n, "live_keys": ks, "fingerprint": f, "holds_lease": hl} for n, ks, f, hl in rows]
+    return prints, binding
+
+
 def families() -> dict:
     """The families beside the bundle verifier (keyclerk/edge_conformance.py): the multi-signed statement, the sealed
     ceiling, the ended notice, kc-unlock-v2 codes, fetched modules. Fixed seed keys; never use them for anything else."""
@@ -400,6 +424,8 @@ def families() -> dict:
         "ceilings": [{"name": n, "sealed": s, "edge": e, "officer_key": k, "floor": fl} for n, s, e, k, fl in ceilings],
         "ended": [{"name": n, "sealed": s, "pins": p, "enrolment_key": k} for n, s, p, k in ended],
         "unlock": [{"name": n, **c} for n, c in unlock],
+        "ssh_fingerprint": unlock_binding_cases()[0],
+        "unlock_binding": unlock_binding_cases()[1],
         "module_bytes": [{"name": n, "wasm": base64.b64encode(w).decode(), "sha256": h} for n, w, h in modules],
         "requests": [{"name": n, **c} for n, c in requests],
         "email": [{"name": n, "sealed": s, "pins": pins, "lease_id": "L-example-0001", "nonce": nonce} for n, s in email],
@@ -439,6 +465,12 @@ def families() -> dict:
                        ("signed by the site key without the node", site(node=False), "promotion",
                         "2026-11-05T12:00:00Z"))]
     notes = {"statements": "unseal_multi(sealed, required, format); ok, and what it says when ok",
+             "ssh_fingerprint": "the OpenSSH SHA256 fingerprint of a public key line: SHA256: and the unpadded base64 "
+                                "of the key blob's SHA-256; null for anything that is not a key line (KeyClerk 0.29.1)",
+             "unlock_binding": "what a phoned unlock may be bound to (the phoned-unlock binding, KeyClerk 0.29.1): "
+                               "bound, or the first of format, no_key, not_enrolled, software_key, no_lease, for the "
+                               "person's live key lines, the request's fingerprint and whether they hold a lease for "
+                               "the target at this edge now; the desk and the checking signer refuse unless bound",
              "ceilings": "check_ceiling(edge, officer_key, sealed, floor)", "ended": "verify_ended(sealed, pins, enrolment_key)",
              "unlock": "kc-unlock-v2: the node (edge_private, desk_public) and the desk (desk_private, edge_public) reach "
                        "the same code, or both refuse (code null)",

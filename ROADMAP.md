@@ -4,6 +4,8 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
+- 0.29.1: a security fix: a phoned unlock binds only one of the person's enrolled FIDO hardware keys, for a target
+  they hold a lease for at that edge; the conformance families `ssh_fingerprint` and `unlock_binding`.
 - 0.29.0: trust: every granting key in the checking signer with a sealed identity map; the records key rotated
   and recovered after a compromise; a key custodian under the signer that refuses to fork or rewrite the change
   log, with a TPM or PKCS#11 backend; access reviews with a grace period for people who move; the groundwork for

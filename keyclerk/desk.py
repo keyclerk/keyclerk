@@ -2045,8 +2045,8 @@ class Desk:
         e = self._edge(doc, guard.ident(edge_id, "edge"), now)
         a = who.get("anchor")
         base = {"person", "target", "key_fingerprint", "nonce", "minutes"}
-        if not isinstance(body, dict) or not base <= set(body) <= base | {"node"}:
-            raise guard.InputRejected("send {person, target, key_fingerprint, nonce, minutes, node?}")
+        if not isinstance(body, dict) or not base <= set(body) <= base | {"node", "reason"}:
+            raise guard.InputRejected("send {person, target, key_fingerprint, nonce, minutes, node?, reason?}")
         person = self._anchor(body["person"], "person")
         if not a or not any(D.same(doc, a, x) for x in e.get("unlock_approvers", [])):
             raise PermissionError("only an unlock approver of this edge reads an unlock code")
@@ -2072,8 +2072,13 @@ class Desk:
         if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= int(settings["unlock_max_minutes"]):
             raise Refusal(f"minutes: 1 to {settings['unlock_max_minutes']} (edge.rego)")
         fp, nonce = guard.text(body["key_fingerprint"], "key_fingerprint", 120), guard.text(body["nonce"], "nonce", 64)
+        from keyclerk import edge_records
+        errs = edge_records.unlock_binding_errors(doc, e, person, target, fp, now, settings["horizons"])
+        if errs:                                         # the binding (0.29.1): only the person's own key, for what they may use
+            raise Refusal(errs[0])
+        reason = guard.text(body["reason"], "reason", 300) if body.get("reason") else None
         return {"doc": doc, "now": now, "e": e, "a": a, "person": person, "node": node_id, "target": target,
-                "minutes": minutes, "fp": fp, "nonce": nonce, "settings": settings}
+                "minutes": minutes, "fp": fp, "nonce": nonce, "settings": settings, "reason": reason}
 
     def unlock_statement(self, who: dict, edge_id: str, body: dict) -> dict:
         """What an unlock approver signs with a fresh sign-in (0021, step 4b): the nonce for exactly this code."""
@@ -2104,7 +2109,8 @@ class Desk:
         try:                                             # computed in the signer, after its own records allow it (0021)
             got = self._edge_signer().unlock({"edge_id": edge_id, "fields": {
                 "approver": a, "person": person, "target": target, "key_fingerprint": fp, "nonce": nonce,
-                "minutes": minutes, "node": node_id, **({"proof": proof} if proof else {})}})
+                "minutes": minutes, "node": node_id, **({"proof": proof} if proof else {}),
+                **({"reason": r["reason"]} if r["reason"] else {})}})
         except SignerRefused as x:
             raise Refusal(f"the checking signer refused the unlock: {x}") from None
         if "refused" in got and len(got) == 1:
@@ -2115,7 +2121,9 @@ class Desk:
             recent = [x for x in st.get("unlocks", []) if x > _iso(now - timedelta(hours=1))]
             self.edge_store.update_state(edge_id, unlocks=recent + [_iso(now)])
         self.edge_store.incident(edge_id, {"kind": "phoned_unlock", "detail": f"{a} read an unlock for {person} on {target}, "
-                                           f"{minutes} min, key {fp[:24]}"}, core=True)
+                                           f"{minutes} min, key {fp}, nonce {nonce}"
+                                           + (f", reason: {r['reason']}" if r["reason"] else ""),
+                                           "nonce": nonce, "fingerprint": fp}, core=True)   # 0030 (b): matched to the edge's grant
         self.store.note({"change_id": "C-" + secrets.token_hex(6), "action": "phoned_unlock", "actor": a,
                             "summary": f"unlock for {self._name(doc, person) or person} on {edge_id}/{target}", "records": {},
                             "outcome": "applied", "reasons": []})

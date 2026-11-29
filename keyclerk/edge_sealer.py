@@ -825,7 +825,7 @@ class EdgeSealer:
         return E.seal(self.key, body, E.CARRIED_FORMAT)
 
 
-UNLOCK_FIELDS = {"approver", "person", "target", "key_fingerprint", "nonce", "minutes", "node", "proof"}
+UNLOCK_FIELDS = {"approver", "person", "target", "key_fingerprint", "nonce", "minutes", "node", "proof", "reason"}
 
 
 def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
@@ -861,6 +861,11 @@ def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
         if f["target"] not in {t["target"] for t in e["targets"]}:
             raise EdgeRefused("not a target of this edge")
         settings = policy_wasm.edge("settings", {})
+        errs = edge_records.unlock_binding_errors(doc, e, person, f["target"], f["key_fingerprint"], now, settings["horizons"])
+        if errs:                                         # the binding (0.29.1): the signer's own records decide, as the desk's
+            raise EdgeRefused(errs[0])
+        if f.get("reason") is not None and (not isinstance(f["reason"], str) or len(f["reason"]) > 300):
+            raise EdgeRefused("reason: text of at most 300 characters")
         m = f["minutes"]
         if not isinstance(m, int) or isinstance(m, bool) or not 1 <= m <= int(settings["unlock_max_minutes"]):
             raise EdgeRefused(f"minutes: 1 to {settings['unlock_max_minutes']}")
@@ -907,7 +912,8 @@ def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
             uid = "UL-" + _s.token_hex(8)
             self.record([{"op": "put", "kind": "edge_unlocks", "key": uid, "record": {
                 "unlock_id": uid, "edge": edge_id, "node": node, "approver": a, "person": person,
-                "target": f["target"], "minutes": m, "at": E._iso(now)}}], "edge_unlock")
+                "target": f["target"], "minutes": m, "at": E._iso(now), "fingerprint": f["key_fingerprint"],
+                "nonce": f["nonce"], **({"reason": f["reason"]} if f.get("reason") else {})}}], "edge_unlock")
         else:
             self._write("unlocks.json", {**counts, edge_id: recent + [E._iso(now)]})
         return {"code": code, "node": node, "minutes": m}
