@@ -236,3 +236,30 @@ def verify_site(sealed: dict, site_key: str, edge: str, purpose: str, now: datet
 
 def cert_sha256(cert: dict) -> str:
     return hashlib.sha256(E._raw(cert["bytes"])).hexdigest()
+
+
+SITE_PIN_FORMAT = "kc-edge-site-pin-v1"          # edge protocol 1.7: the site key set or changed (0.30 review B1)
+SITE_PIN_FIELDS = {"format", "edge", "site_key", "officer_key", "at"}
+
+
+def site_pin_statement(edge: str, site_key: str, officer_key: str, at: datetime) -> dict:
+    """What the site key and the edge's officer both sign (E.cosign with SITE_PIN_FORMAT) when an enrolment or a
+    rotation sets or changes the site key: the site key proves it is held, and the officer agrees to it, so no core
+    administrator can set or swap the key that may promote a node."""
+    return {"format": SITE_PIN_FORMAT, "edge": edge, "site_key": site_key, "officer_key": officer_key, "at": E._iso(at)}
+
+
+def site_pin_errors(sealed, edge: str, site_key: str, officer_key: str) -> list[str]:
+    """Errors in a site key's pin: exactly SITE_PIN_FIELDS, for this edge, this site key and this officer key, signed
+    by exactly the site key and the officer key."""
+    if not isinstance(sealed, dict) or "bytes" not in sealed:
+        return ["the site key needs its pin (kc-edge-site-pin-v1), signed by the site key and the officer"]
+    try:
+        st = E.unseal_multi(sealed, [site_key, officer_key], SITE_PIN_FORMAT)
+    except ValueError as x:
+        return [f"the site key's pin: {x}"]
+    if set(st) != SITE_PIN_FIELDS:
+        return [f"the site key's pin is exactly {{{', '.join(sorted(SITE_PIN_FIELDS))}}}"]
+    if st["edge"] != edge or st["site_key"] != site_key or st["officer_key"] != officer_key:
+        return ["the site key's pin names another edge, site key or officer key"]
+    return []

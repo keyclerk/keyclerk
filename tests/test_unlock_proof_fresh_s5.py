@@ -19,7 +19,7 @@ def test_a_sign_in_reads_one_code(two_nodes, monkeypatch):
     st = desk.unlock_statement(W(GINA), "plant-u", req)
     proof = f"signed:{st['nonce']}:{GINA}"
     assert desk.phoned_unlock(W(GINA), "plant-u", req, proof=proof)["code"]
-    with pytest.raises(Refusal, match="already read an unlock code"):
+    with pytest.raises(Refusal, match="already"):       # the nonce reads one code, and the sign-in one code
         desk.phoned_unlock(W(GINA), "plant-u", req, proof=proof)
 
 

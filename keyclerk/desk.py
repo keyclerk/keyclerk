@@ -50,6 +50,8 @@ ACTIONS = ("add_member", "include_group", "end_membership", "create_group", "del
 VISIT_ACTIONS = ACTIONS[-15:-5]
 EDGE_ACTIONS = ACTIONS[-5:]
 KEY_ERRORS = ("second key", "security officer's key", "manager's key")
+WHAT_KINDS = {"memberships", "delegations", "groups", "approvers", "admin_revocations"}   # Desk._what's own words
+WHAT_MAX = 250                                  # an enrolment's 200 targets each on a line (U-19)
 _NOT_COUNTING = re.compile(r"; [^;]*? does not count: .*$")
 
 
@@ -369,14 +371,15 @@ class DeskFiles:
             _atomic(self.path / "pending.json", json.dumps(p, sort_keys=True).encode("utf-8"))
 
 
-REPORT_FIELDS = {"applied_serial", "attestation", "drift", "records_head", "removals", "bastion", "activation"}
+REPORT_FIELDS = {"applied_serial", "attestation", "drift", "records_head", "removals", "bastion", "activation",
+                 "unlocks"}                                   # unlocks: edge protocol 1.7
 ACTIVATION_BY = ("witness", "local_witness", "break_glass")     # edge protocol 1.5, decision 0031 point 2
 EVIDENCE_FIELDS = {"seq", "prev", "sha256", "size", "session", "at"}
 # What a bastion enforces by itself, so it still holds while the edge's agent is down (edge protocol 1.4, decision 0030
 # point 7); what every adapter does through the bastion's API is the conformance profile, never a token.
 BASTION_CAPABILITIES = ("expires_grants", "time_windows", "ends_sessions_on_revoke", "caps_session_hours",
                         "records_sessions", "injects_credentials", "matches_subject", "second_key")
-ADAPTER_ABILITIES = ("reads_hardening",)          # what the edge's adapter does beyond the profile
+ADAPTER_ABILITIES = ("reads_hardening", "names_person")          # what the edge's adapter does beyond the profile
 MAX_REMOVALS = 500
 
 
@@ -405,6 +408,51 @@ def _activation(body: dict, now: datetime) -> dict | None:
     if (a["by"] == "break_glass") != ("statement" in a):
         raise guard.InputRejected("a break-glass activation carries the site key's promotion statement, and only it does")
     return {"by": a["by"], "at": _iso(at), **({"statement": a["statement"]} if "statement" in a else {})}
+
+
+UNLOCK_GRANT_FIELDS = {"node", "nonce", "person", "target", "fingerprint", "minutes", "receipt", "granted_at", "ended_at"}
+RECEIPT = re.compile(r"[A-Z2-7]{6}")
+
+
+def _unlocks(body: dict, now: datetime) -> list[dict]:
+    """A report's unlocks (edge protocol 1.7): each grant the edge made from a phoned unlock code, {node, nonce, person,
+    target, fingerprint, minutes, receipt, granted_at, ended_at | null}; at most 50 a report."""
+    if "unlocks" not in body:
+        return []
+    got = body["unlocks"]
+    if not isinstance(got, list) or len(got) > 50:
+        raise guard.InputRejected("unlocks: a list of at most 50 grants")
+    out = []
+    for u in got:
+        if not isinstance(u, dict) or set(u) != UNLOCK_GRANT_FIELDS:
+            raise guard.InputRejected(f"each unlock is {{{', '.join(sorted(UNLOCK_GRANT_FIELDS))}}}")
+        m = u["minutes"]
+        if not isinstance(m, int) or isinstance(m, bool) or not 1 <= m <= 1440:
+            raise guard.InputRejected("unlocks[].minutes: 1 to 1440")
+        if not isinstance(u["receipt"], str) or not RECEIPT.fullmatch(u["receipt"]):
+            raise guard.InputRejected("unlocks[].receipt: 6 base32 characters, upper case")
+        granted = _zoned(u["granted_at"], "unlocks[].granted_at")
+        if granted > now + timedelta(minutes=5):
+            raise guard.InputRejected("unlocks[].granted_at is in the future")
+        ended = _iso(_zoned(u["ended_at"], "unlocks[].ended_at")) if u["ended_at"] is not None else None
+        out.append({"node": guard.text(u["node"], "node", 64), "nonce": guard.text(u["nonce"], "nonce", 64),
+                    "person": guard.text(u["person"], "person", 256), "target": guard.ident(u["target"], "target"),
+                    "fingerprint": guard.text(u["fingerprint"], "fingerprint", 120), "minutes": m,
+                    "receipt": u["receipt"], "granted_at": _iso(granted), "ended_at": ended})
+    return out
+
+
+def _subjects(recs: dict) -> list[str]:
+    """The people a change's records are about (U-21): a member, a delegate, a named approver, a key's owner, a visit
+    lease's holder. None of them adds a key to it."""
+    out = []
+    for m in recs.get("memberships", []):
+        out.append((m.get("member") or {}).get("anchor"))
+    out += [d.get("delegate") for d in recs.get("delegations", [])]
+    out += [a.get("anchor") for a in recs.get("approvers", [])]
+    out += [k.get("anchor") for k in recs.get("person_keys", [])]
+    out += [v.get("person") for v in recs.get("edge_visit_leases", [])]
+    return [x for x in out if x]
 
 
 def _report_14(body: dict, now: datetime) -> tuple[dict | None, list[dict], dict | None]:
@@ -899,6 +947,7 @@ class Desk:
     def _what(self, doc: dict, recs: dict) -> list[dict]:
         """What a change does, one line per record, in the words an approver checks before signing: the kind, the group
         and its class, the member or delegate, from and until, and the chain it is made under."""
+        from keyclerk import edge_records as E_R
         out = []
 
         def line(kind, group=None, member=None, start=None, end=None, detail=None, under=None):
@@ -911,7 +960,8 @@ class Desk:
             out.append({"kind": kind, "group": group, "risk": risk, "member": member,
                         "member_name": self._name(doc, member) if member else None,
                         "start": _iso(start) if start else None, "end": _iso(end) if end else None,
-                        "detail": detail, "under": chain})
+                        "detail": (detail[:297] + "...") if isinstance(detail, str) and len(detail) > 300 else detail,
+                        "under": chain})                  # 0.30 review B7: the contract's 300 characters
         for m in recs.get("memberships", []):
             mem = m["member"]
             line("membership", m["group"], mem.get("anchor"), m.get("start"), m.get("end"),
@@ -926,7 +976,69 @@ class Desk:
             line("named approver", member=a["anchor"], start=a.get("from"), end=a.get("to"), detail=a.get("reason"))
         for r in recs.get("admin_revocations", []):
             line("end", detail=f"{r.get('mode')} {r.get('id')}: {r.get('reason', '')}".strip(), start=r.get("at"))
-        return out[:20]
+        for e in recs.get("edges", []):                   # U-19: a second key that approves blind is no second key
+            self._edge_lines(line, e, "enrol edge " + e["edge_id"] + ", profile " + str(e.get("profile")))
+            if e.get("name"):                             # 0.30 review B6: the proposer's text in a line of its own
+                line("edge name", detail=e["name"])
+        for e in recs.get("edge_rotations", []):
+            was = next((x for x in doc.get("edges", []) if x["edge_id"] == e.get("edge")), None)
+            was = E_R.current(doc, was, self.clock()) if was else {}
+            self._edge_lines(line, e, "rotate the keys of edge " + str(e.get("edge")), was)
+        for k in recs.get("person_keys", []):
+            line("hardware key", member=k.get("anchor"), detail=" ".join(
+                x for x in ("key " + k["key_id"], "SSH " + str(E_R.ssh_fingerprint(k["ssh_key"])) if k.get("ssh_key") else "") if x))
+        for v in recs.get("edge_visit_leases", []):
+            line("visit lease", member=v.get("person"), start=v.get("from"), end=v.get("until"),
+                 detail="on edge " + str(v.get("edge")) + ", targets " + ", ".join(v.get("targets", [])))
+        for x in recs.get("edge_exclusions", []):
+            line("edge exclusion", member=x.get("anchor") or x.get("person"),
+                 detail=", ".join(f"{k} {v}" for k, v in x.items() if k not in ("by", "approved_by", "at", "anchor", "person"))[:300])
+        described = WHAT_KINDS | {"edges", "edge_rotations", "person_keys", "edge_visit_leases", "edge_exclusions"}
+        for kind, rs in recs.items():                     # never a blank page: a kind without words still shows its fields
+            if kind not in described:
+                for r in rs if isinstance(rs, list) else []:
+                    line(kind.rstrip("s").replace("_", " "),
+                         detail=", ".join(f"{k} {v}" for k, v in r.items() if k not in ("by", "approved_by") and not isinstance(v, (dict, list)))[:300])
+        return out[:WHAT_MAX]
+
+    @staticmethod
+    def _edge_lines(line, e: dict, headline: str, was: dict | None = None) -> None:
+        """An enrolment or a rotation, record by record: the edge, the officer and the officer's key, each node's
+        enrolment key and unlock key by the ids edge_cli prints, the custodians, the unlock approvers, the TPM pins and
+        every target. Keys in full. For a rotation (was: the edge as it stands), what it removes or keeps too (0.30 review
+        B6): a second node it drops, and whether the site key stays or is replaced."""
+        from keyclerk import edge as E
+        line("edge", member=e.get("officer"), detail=headline + "; officer key " + E.key_id(e["officer_key"]) + " (" + e["officer_key"] + ")"
+             if e.get("officer_key") else headline)
+        if e.get("enrolment_key"):
+            line("node key", detail="node " + E.key_id(e["enrolment_key"]) + ", enrolment key " + e["enrolment_key"])
+        if e.get("unlock_key"):
+            line("unlock key", detail="unlock key " + E.unlock_key_id(e["unlock_key"]))
+        n2 = e.get("node2") or {}
+        if n2.get("enrolment_key"):                     # #18: the second node of a high-availability edge
+            line("second node", detail="node " + E.key_id(n2["enrolment_key"]) + ", enrolment key " + n2["enrolment_key"]
+                 + (", unlock key " + E.unlock_key_id(n2["unlock_key"]) if n2.get("unlock_key") else ""))
+            if n2.get("tpm"):
+                line("second node TPM", detail="endorsement key SHA-256 " + str(n2["tpm"].get("ek_sha256")) + ", PCRs "
+                     + ", ".join(sorted(map(str, (n2["tpm"].get("pcr_baseline") or {}).keys()))))
+        elif was is not None and (was.get("node2") or {}).get("enrolment_key"):
+            line("second node removed", detail="node " + E.key_id(was["node2"]["enrolment_key"]) + " is no longer a node")
+        if e.get("site_key"):
+            line("site key", detail="site key " + E.key_id(e["site_key"]) + " (" + e["site_key"] + ")"
+                 + (" replaces " + E.key_id(was["site_key"]) if was and
+                 was.get("site_key") and was["site_key"] != e["site_key"] else "") + " (signs a break-glass promotion)")
+        elif was is not None and was.get("site_key"):
+            line("site key unchanged", detail="site key " + E.key_id(was["site_key"]) + " stays")
+        for c in e.get("custodians", []):
+            line("custodian", member=c)
+        for c in e.get("unlock_approvers", []):
+            line("unlock approver", member=c)
+        if e.get("tpm"):
+            line("TPM", detail="endorsement key SHA-256 " + str(e["tpm"].get("ek_sha256")) + ", PCRs "
+                 + ", ".join(sorted(map(str, (e["tpm"].get("pcr_baseline") or {}).keys()))))
+        for t in e.get("targets", []):
+            line("target", detail=f"{t['target']} as {t['role']}, entitlement {t['entitlement']}"
+                 + (f", sessions up to {t['max_session_hours']} h" if t.get("max_session_hours") else ""))
 
     def _who(self, doc: dict, anchors) -> list[dict]:
         out, seen = [], set()
@@ -949,6 +1061,15 @@ class Desk:
         out = self._approvers_uncached(doc, recs, given, actor)
         self._approvers_cache[key] = list(out)
         return out
+
+    def _waiting_for(self, doc: dict, p: dict) -> list[str]:
+        """U-21: who can add the next key to a waiting change. Nobody else when all that is missing is the proposer's
+        own signature (the page names that step instead); never a person the change is about."""
+        if list(p.get("reasons") or []) == [SIGN_OWN]:
+            return []
+        about = _subjects(p["records"])
+        return [a for a in self._approvers(doc, p["records"], p.get("approvals", []), p["actor"])
+                if not any(D.same(doc, a, s) for s in about)]
 
     def _approvers_uncached(self, doc: dict, recs: dict, given: list, actor: str | None) -> list[str]:
         p = {"records": recs, "approvals": list(given)}
@@ -1746,6 +1867,7 @@ class Desk:
             raise guard.InputRejected("attestation.profile: assured or basic")
         drift = [guard.text(x, "drift", 300) for x in (body.get("drift") or [])][:50]
         head, removals, bastion = _report_14(body, self.clock())
+        unlocks = _unlocks(body, self.clock())
         activation = _activation(body, self.clock())
         if activation is not None:
             self._activation(edge_id, node, activation)
@@ -1768,20 +1890,121 @@ class Desk:
                     f"{bastion['product']} {bastion['version']} {sorted(bastion['capabilities'])}")[:900]})
         if removals:
             self.edge_store.removals_add(edge_id, removals, report["at"])
+        if unlocks:
+            self._match_unlocks(edge_id, unlocks, node)
         self.edge_store.update_state(edge_id, report=report, last_report=report["at"])
         self._node_seen(edge_id, node, report=report, last_report=report["at"])
         if drift and sorted(drift) != sorted(last.get("drift") or []):   # a drift that changed, not every report of it
             self._report_incident(edge_id, {"kind": "drift", "detail": "; ".join(drift)[:900]})
         return {"ok": True}
 
-    def _report_incident(self, edge_id: str, rec: dict) -> None:
+    def _receipt_check(self, edge_id: str, read: dict, receipt: str) -> dict:
+        """Asks the checking signer whether a receipt is the code's (0.30 review 1): it recomputes it from the read code's
+        fields and counts the attempts; the desk keeps nothing it could reverse."""
+        from keyclerk.signer import SignerRefused
+        try:
+            return self._edge_signer().unlock_receipt({"edge_id": edge_id, "fields": {
+                "node": read["node"], "person": read["person"], "key_fingerprint": read["fingerprint"],
+                "target": read["target"], "nonce": read["nonce"], "minutes": read["minutes"], "receipt": receipt}})
+        except SignerRefused as x:
+            raise Refusal(f"the checking signer refused the receipt check: {x}") from None
+
+    def _match_unlocks(self, edge_id: str, unlocks: list[dict], node: str | None = None) -> None:
+        """Edge protocol 1.7: each grant the edge reports from a phoned unlock code is matched to the code the desk had
+        read (its phoned_unlock incident, by node and nonce): its use and end are noted there, and its receipt is checked
+        by the signer, once per reported receipt. A node reports only its own grants (0.30 review 4). A grant no code was
+        read for, or one whose fields or receipt do not match, is an incident; a grant counts as seen only once its
+        incident is stored (0.30 review 3), and a later report that differs in a new way is an incident again."""
+        if node is not None and any(u["node"] != node for u in unlocks):
+            raise guard.InputRejected("unlocks: a node reports only the grants it made itself")
+        seen = dict(self.edge_store.state(edge_id).get("unlock_grants") or {})
+        reads = {(x.get("node"), x.get("nonce")): x for x in self.edge_store.incidents(edge_id, limit=self.edge_store.INCIDENTS_KEPT)
+                 if x.get("kind") == "phoned_unlock"}
+        for u in unlocks:
+            key = f"{u['node']}|{u['nonce']}"
+            was = seen.get(key) or {}
+            read = reads.get((u["node"], u["nonce"]))
+            if read is None:
+                if not was.get("raised") and self._report_incident(edge_id, {"kind": "unlock_unmatched", "detail": (
+                        f"the edge granted {u['person']} on {u['target']} from a code no approver read here "
+                        f"(node {u['node']}, nonce {u['nonce']})")[:900], "nonce": u["nonce"], "node": u["node"]}):
+                    was = {**was, "raised": True}
+                seen.pop(key, None)
+                seen[key] = was                           # newest last: the trim below keeps active grants
+                continue
+            differs = sorted(k for k in ("person", "target", "fingerprint", "minutes") if k in read and read[k] != u[k])
+            if was.get("receipt") == u["receipt"] and "receipt_ok" in was:
+                receipt_ok = was["receipt_ok"]            # this receipt was checked once already
+            elif "person" in read and "minutes" in read:
+                receipt_ok = bool(self._receipt_check(edge_id, read, u["receipt"]).get("matched"))
+            else:
+                receipt_ok = None                         # a code read before 1.7: nothing to check it against
+            self.edge_store.annotate_incident(edge_id, read["incident_id"], {
+                "used_at": u["granted_at"], "ended_at": u["ended_at"],
+                "receipt_reported": {True: "matched", False: "wrong", None: "unchecked"}[receipt_ok]})
+            problem = (["the receipt the edge showed is not the code's"] if receipt_ok is False else []) + \
+                [f"its {k} differs from the code read" for k in differs]
+            sig = "; ".join(problem)
+            if problem and sig != was.get("raised_for"):
+                if self._report_incident(edge_id, {"kind": "unlock_mismatch", "detail": (
+                        f"the edge's grant for nonce {u['nonce']} on node {u['node']}: " + sig)[:900],
+                        "nonce": u["nonce"], "node": u["node"]}):
+                    was = {**was, "raised_for": sig}
+            seen.pop(key, None)
+            seen[key] = {**was, "ended_at": u["ended_at"], "receipt": u["receipt"],
+                         **({"receipt_ok": receipt_ok} if receipt_ok is not None else {})}
+        if len(seen) > 2000:                              # the newest grants matter; old keys fall off
+            seen = dict(list(seen.items())[-2000:])
+        self.edge_store.update_state(edge_id, unlock_grants=seen)
+
+    def unlock_receipt(self, who: dict, edge_id: str, body: dict) -> dict:
+        """Edge protocol 1.7: the unlock approver who read a code notes the receipt the person reads back from the node.
+        The checking signer says whether it is the code's, at most three times per code (0.30 review 2); every attempt is
+        kept on the incident, and the first wrong one and a lock are incidents."""
+        doc, now = self.store.load(), self.clock()
+        e = self._edge(doc, guard.ident(edge_id, "edge"), now)
+        a = who.get("anchor")
+        if not a or not any(D.same(doc, a, x) for x in e.get("unlock_approvers", [])):
+            raise PermissionError("only an unlock approver of this edge notes a receipt")
+        if not isinstance(body, dict) or not {"nonce", "receipt"} <= set(body) <= {"nonce", "receipt", "node"}:
+            raise guard.InputRejected("send {nonce, receipt, node?}")
+        nonce = guard.text(body["nonce"], "nonce", 64)
+        receipt = guard.text(body["receipt"], "receipt", 12).strip().upper()
+        if not RECEIPT.fullmatch(receipt):
+            raise Refusal("a receipt is the 6 characters the node shows, letters A to Z and digits 2 to 7")
+        reads = [x for x in self.edge_store.incidents(edge_id, limit=self.edge_store.INCIDENTS_KEPT)
+                 if x.get("kind") == "phoned_unlock" and x.get("nonce") == nonce and "person" in x
+                 and (body.get("node") is None or x.get("node") == body["node"])]
+        if not reads:
+            raise Refusal(f"no unlock code read here for nonce {nonce} on {edge_id}")
+        read = reads[-1]
+        if read.get("approver") and not D.same(doc, a, read["approver"]):
+            raise PermissionError("the approver who read the code notes its receipt")
+        got = self._receipt_check(edge_id, read, receipt)
+        ok = bool(got.get("matched"))
+        was_locked = any(c.get("locked") for c in read.get("receipt_checks") or [])
+        checks = list(read.get("receipt_checks") or []) + [{"by": a, "at": _iso(now), "matched": ok,
+                                                            **({"locked": True} if got.get("locked") else {})}]
+        self.edge_store.annotate_incident(edge_id, read["incident_id"], {"receipt_checks": checks[-10:],
+                                                                          "receipt_read_back": "matched" if ok else "wrong"})
+        if not ok and (len([c for c in checks if not c["matched"]]) == 1 or (got.get("locked") and not was_locked)):
+            self.edge_store.incident(edge_id, {"kind": "unlock_receipt_wrong", "detail": (
+                f"{a} noted a receipt for nonce {nonce} that is not the code's"
+                + (" (no more attempts: the code's receipt is locked)" if got.get("locked") else "")
+                + ": the code may not have reached the node it was bound to; check with the person and the edge's officer")[:900],
+                "nonce": nonce}, core=True)
+        return {"matched": ok, **({"locked": True} if got.get("locked") else {})}
+
+    def _report_incident(self, edge_id: str, rec: dict) -> bool:
         """An incident a report raises. The edge's cap on incidents (60 an hour) drops the incident, never the report:
         the report is stored already, and a refusal made the edge send it again and again. Dropped ones are counted."""
         from keyclerk import metrics
         try:
             self.edge_store.incident(edge_id, rec)
+            return True
         except ValueError:
             metrics.inc("keyclerk_edge_incidents_dropped_total", kind=str(rec.get("kind") or "other"))
+            return False
 
     def _activation(self, edge_id: str, node: str | None, a: dict) -> None:
         """How a node of a high-availability edge became active (decision 0031 point 2). A break-glass promotion must
@@ -1791,7 +2014,9 @@ class Desk:
         from keyclerk import edge_records, edge_relay
         doc, now = self.store.load(), self.clock()
         e = next((x for x in doc.get("edges", []) if x["edge_id"] == edge_id), None)
-        keys = {E.key_id(k): k for k in edge_records.node_keys(edge_records.current(doc, e, now))} if e else {}
+        if e:
+            e = edge_records.current(doc, e, now)        # #18: a rotation's spare and site key are in force
+        keys = {E.key_id(k): k for k in edge_records.node_keys(e)} if e else {}
         if node is None or node not in keys:
             raise guard.InputRejected("activation: only a node of this edge reports how it became active")
         if a["by"] == "break_glass":
@@ -2072,9 +2297,17 @@ class Desk:
         if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= int(settings["unlock_max_minutes"]):
             raise Refusal(f"minutes: 1 to {settings['unlock_max_minutes']} (edge.rego)")
         fp, nonce = guard.text(body["key_fingerprint"], "key_fingerprint", 120), guard.text(body["nonce"], "nonce", 64)
+        if any(x.get("kind") == "phoned_unlock" and x.get("nonce") == nonce        # 0.30 review A8: one code per nonce
+               for x in self.edge_store.incidents(edge_id, limit=self.edge_store.INCIDENTS_KEPT)):
+            raise Refusal(f"a code was read for nonce {nonce} on {edge_id} already: the node shows a new nonce for a new code")
         from keyclerk import edge_records
         errs = edge_records.unlock_binding_errors(doc, e, person, target, fp, now, settings["horizons"])
         if errs:                                         # the binding (0.29.1): only the person's own key, for what they may use
+            raise Refusal(errs[0])
+        ceiling, _ = self._current_ceiling(doc, e, edge_id, now)
+        errs = edge_records.unlock_ceiling_errors(doc, e, ceiling, person, target, minutes,
+                                                  self.edge_store.state(edge_id).get("attested"), now, settings["horizons"])
+        if errs:                                         # edge protocol 1.7: the officer's ceiling allows it, or nothing
             raise Refusal(errs[0])
         reason = guard.text(body["reason"], "reason", 300) if body.get("reason") else None
         return {"doc": doc, "now": now, "e": e, "a": a, "person": person, "node": node_id, "target": target,
@@ -2123,7 +2356,9 @@ class Desk:
         self.edge_store.incident(edge_id, {"kind": "phoned_unlock", "detail": f"{a} read an unlock for {person} on {target}, "
                                            f"{minutes} min, key {fp}, nonce {nonce}"
                                            + (f", reason: {r['reason']}" if r["reason"] else ""),
-                                           "nonce": nonce, "fingerprint": fp}, core=True)   # 0030 (b): matched to the edge's grant
+                                           "nonce": nonce, "fingerprint": fp, "node": node_id, "person": person,
+                                           "target": target, "minutes": minutes, "approver": a},
+                                     core=True)          # 0030 (b), 1.7: matched to the edge's grant and its receipt
         self.store.note({"change_id": "C-" + secrets.token_hex(6), "action": "phoned_unlock", "actor": a,
                             "summary": f"unlock for {self._name(doc, person) or person} on {edge_id}/{target}", "records": {},
                             "outcome": "applied", "reasons": []})
@@ -2368,6 +2603,39 @@ class Desk:
         return {"bytes": st["bytes"], "signatures": [{k: str(s.get(k, ""))[:200] for k in ("key", "key_id", "signature")}
                                                      if isinstance(s, dict) else {} for s in st["signatures"]]}
 
+    def _node2_and_site_key(self, body: dict, rec: dict) -> None:
+        """#18: a high-availability edge's second node, {enrolment_key, unlock_key?, tpm?} (decision 0031), and the
+        site key (decision 0027), sent with an enrolment or a rotation. Their checks are the records' own
+        (edge_records: the officer's statement states both nodes; the site key is a key of its own)."""
+        n2 = body.get("node2")
+        if n2 is not None:
+            if not isinstance(n2, dict) or not {"enrolment_key"} <= set(n2) <= {"enrolment_key", "unlock_key", "tpm"}:
+                raise Refusal("node2: {enrolment_key, unlock_key?, tpm?}, the second node of a high-availability edge")
+            out = {"enrolment_key": str(n2["enrolment_key"]).lower()}
+            if n2.get("unlock_key"):
+                out["unlock_key"] = self._unlock_key(n2["unlock_key"])
+            if n2.get("tpm") is not None:
+                t = n2["tpm"]
+                if not isinstance(t, dict) or not {"ek_public", "ek_sha256", "ak_public", "pcr_baseline"} <= set(t) \
+                        <= {"ek_public", "ek_sha256", "ak_public", "pcr_baseline", "ek_cert"}:
+                    raise Refusal("node2.tpm: {ek_public, ek_sha256, ak_public, pcr_baseline, ek_cert?}")
+                out["tpm"] = {k: (str(v).lower() if k == "ek_sha256" else
+                                  {str(p): str(x).lower() for p, x in v.items()} if k == "pcr_baseline" and isinstance(v, dict)
+                                  else str(v)) for k, v in t.items()}
+            rec["node2"] = out
+        if body.get("site_key") is not None:
+            sk = str(body["site_key"]).lower()
+            if not re.fullmatch(r"[0-9a-f]{64}", sk):
+                raise Refusal("site_key: the site key's Ed25519 public key, 64 hex characters (decision 0027)")
+            rec["site_key"] = sk
+            pin = body.get("site_pin")                   # 0.30 review B1: the site key and the officer cosign it
+            if not isinstance(pin, dict) or set(pin) != {"bytes", "signatures"} or not isinstance(pin["bytes"], str)                     or len(pin["bytes"]) > 4096 or not isinstance(pin["signatures"], list) or len(pin["signatures"]) != 2:
+                raise Refusal("site_pin: the kc-edge-site-pin-v1 statement the site key and the officer cosigned "
+                              "(python -m keyclerk.edge_cli site-pin, then cosign with both keys)")
+            rec["site_pin"] = {"bytes": pin["bytes"], "signatures": [{k: str(s.get(k, ""))[:200] for k in
+                                                                      ("key", "key_id", "signature")}
+                                                                     if isinstance(s, dict) else {} for s in pin["signatures"]]}
+
     @staticmethod
     def _unlock_key(v) -> str:
         from keyclerk import edge as E
@@ -2430,6 +2698,7 @@ class Desk:
                 if not isinstance(body["custodians"], list) or not 2 <= len(body["custodians"]) <= 10:
                     raise Refusal("custodians: two to ten people")
                 rec["custodians"] = [self._anchor(c, "custodian") for c in body["custodians"]]
+            self._node2_and_site_key(body, rec)          # #18: a spare node and the site key through a change
             if body.get("reason"):
                 rec["reason"] = self._reason(body)
             return {"edges": [rec]}, f"enrol edge {eid} (officer {self._name(doc, officer)})"
@@ -2476,6 +2745,7 @@ class Desk:
                    "by": actor, "approved_by": [], "at": now}
             if body.get("unlock_key"):
                 rec["unlock_key"] = self._unlock_key(body["unlock_key"])
+            self._node2_and_site_key(body, rec)          # #18: add or replace the spare, set or rotate the site key
             if body.get("reason"):
                 rec["reason"] = self._reason(body)
             return {"edge_rotations": [rec]}, f"rotate the keys of edge {eid}"
@@ -3074,7 +3344,7 @@ class Desk:
                     raise Refusal("your approval does not count as a key this change needs: " + "; ".join(reasons))
                 p["approvals"], p["reasons"] = [*given, actor], reasons     # one key of several: it waits for the rest
                 p["proofs"] = proofs
-                p["waiting_for"] = self._approvers(doc, p["records"], p["approvals"], p["actor"])
+                p["waiting_for"] = self._waiting_for(doc, p)
                 p["waiting_rev"] = self.store.revision()
                 self.store.save_pending(pend)
                 self.store.note({"change_id": cid, "action": p["action"], "summary": p["summary"], "actor": p["actor"],
@@ -3769,11 +4039,12 @@ class Desk:
                 if not due:
                     continue
                 if p.get("waiting_rev") != rev or p.get("waiting_for") is None:
-                    p["waiting_for"] = self._approvers(doc, p["records"], p.get("approvals", []), p["actor"])
+                    p["waiting_for"] = self._waiting_for(doc, p)
                     p["waiting_rev"] = rev
+                own = list(p.get("reasons") or []) == [SIGN_OWN]   # 0.30 review B8: only the proposer can sign it
                 for k in due:
-                    who = list(p["waiting_for"])
-                    if k == "escalated":
+                    who = [p["actor"]] if own else list(p["waiting_for"])
+                    if k == "escalated" and not own:
                         who = list(dict.fromkeys(who + [x for x in (D.root_at(doc, now),
                                                                      (doc.get("root") or {}).get("officer")) if x]))
                     out.append(self.store.note({"change_id": cid, "action": dict(self.REMINDERS)[k], "actor": None,
@@ -3988,7 +4259,7 @@ class Desk:
             if p.get("waiting_rev") != self.store.revision() and refresh > 0 and self.lock.acquire(blocking=False):
                 try:                                       # a few stale answers refreshed per request, never all at once
                     refresh -= 1
-                    p["waiting_for"] = self._approvers(doc, p["records"], p.get("approvals", []), p["actor"])
+                    p["waiting_for"] = self._waiting_for(doc, p)
                     p["waiting_rev"] = self.store.revision()
                     stored = self.store.pending()
                     if cid in stored:

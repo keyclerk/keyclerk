@@ -12,6 +12,9 @@ tests/conformance/edge.json: an agent in any language runs the same cases and mu
     ssh_fingerprint  a key line's type read from its blob, and its OpenSSH SHA256 fingerprint; null for both when
                      the blob is not a key of the type the line names (KeyClerk 0.29.1)
     unlock_binding   what a phoned unlock may be bound to: bound or a reason code (the phoned-unlock binding, 0.29.1)
+    site_pin    a site key's pin (kc-edge-site-pin-v1), signed by the site key and the officer: ok (edge protocol 1.7)
+    unlock_receipt   the receipt a node shows after granting from a code, from either side as for unlock; both equal
+                     expected.receipt, or both refuse (null) (edge protocol 1.7)
 """
 from __future__ import annotations
 
@@ -21,7 +24,8 @@ import hashlib
 from keyclerk import edge as E
 
 FAMILIES = ("statements", "ceilings", "ended", "unlock", "module_bytes", "requests", "email", "ceiling_hours", "reports", "relays",
-            "trusted_time", "time", "ratchet", "start_time", "site", "ssh_fingerprint", "unlock_binding")
+            "trusted_time", "time", "ratchet", "start_time", "site", "ssh_fingerprint", "unlock_binding", "unlock_receipt",
+            "site_pin")
 
 
 def verdict(family: str, c: dict) -> dict:
@@ -47,6 +51,19 @@ def verdict(family: str, c: dict) -> dict:
             except ValueError:
                 codes.append(None)
         return {"code": codes[0] if codes[0] == codes[1] else "the two sides differ"}
+    if family == "site_pin":
+        from keyclerk import edge_relay
+        return {"ok": not edge_relay.site_pin_errors(c["sealed"], c["edge"], c["site_key"], c["officer_key"])}
+    if family == "unlock_receipt":
+        receipts = []
+        for own in ("edge_private", "desk_private"):
+            try:
+                secret = E.unlock_secret(E.unlock_private(c[own]), c["desk_public"], c["edge_public"], c["edge"], c["node"])
+                receipts.append(E.unlock_receipt(secret, c["edge"], c["node"], c["person"], c["fingerprint"], c["target"],
+                                                 c["nonce"], c["minutes"], c["code"]))
+            except ValueError:
+                receipts.append(None)
+        return {"receipt": receipts[0] if receipts[0] == receipts[1] else "the two sides differ"}
     if family == "requests":                     # kc-edge-request-v2: the bytes an edge signs, and the desk's verdict
         body = base64.b64decode(c["body"])
         message = E.request_message(c["edge"], c["method"], c["path"], c["seconds"], c["nonce"], body)

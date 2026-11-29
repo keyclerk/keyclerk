@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 from keyclerk import delegation as D
 
@@ -27,6 +27,10 @@ def _ts(v) -> datetime:
 
 def _ended(doc: dict, rid: str, at: datetime) -> bool:
     return bool(D._revs(doc, rid, at))
+
+
+SITE_PIN_FROM = datetime(2026, 11, 30, tzinfo=timezone.utc)   # 1.7: a site key set from here carries its pin;
+                                                               # earlier ones came from a signed-YAML store
 
 
 FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")      # OpenSSH: SHA256: and the unpadded base64 of 32 bytes
@@ -125,6 +129,29 @@ BINDING_REASONS = {
     "no_lease": "that person holds no lease for {target} at this edge now: a code opens only what they may use"}
 
 
+def unlock_ceiling_errors(doc: dict, e: dict, ceiling: dict | None, person: str, target: str, minutes: int,
+                          attested: str | None, at: datetime, horizons: dict) -> list[str]:
+    """Edge protocol 1.7: the officer's sealed ceiling allows this phoned unlock (ceiling.rego, kind unlock), or the
+    reasons it does not. The person's roles are those of their live low-class leases for the target: as for leases
+    (decision 0014), a role admits only at the low class, because core administrators control group membership (red
+    team A5, operator 2026-11-29). No ceiling, or one without unlock rules, allows none, and neither does an officer
+    who is not independent of the core (0.30 review A6). The desk and the checking signer ask the same question; the edge
+    asks it again, with the roles of the person's low-class leases for the target in the bundle it last verified, any
+    window, never a revoked one (edge protocol 1.7, section 10): it can only refuse more."""
+    if officer_errors(doc, e, at):
+        return ["the edge's officer is not independent of the core: no phoned unlock"]
+    if not ceiling:
+        return ["no ceiling the officer signed is held for this edge: no phoned unlock"]
+    from keyclerk import edge_grants, policy_wasm
+    roles = sorted({r for x in edge_grants.leases(doc, e, at, horizons)
+                    if D.same(doc, x["person"], person) and x["target"] == target and x.get("class") == "low"
+                    for r in x.get("roles", [])})
+    d = policy_wasm.ceiling({"ceiling": ceiling, "entry": {"kind": "unlock", "person": person, "roles": roles,
+                                                           "targets": [target], "minutes": minutes,
+                                                           "attested_profile": attested}})
+    return [] if d["allow"] else sorted(d["refusals"])
+
+
 def binding_verdict(live_keys: list[str], fingerprint, holds_lease: bool) -> str:
     """The binding decision on its own (conformance family unlock_binding): "bound", or the first reason, in this
     order: format, no_key, not_enrolled, software_key, no_lease. live_keys: the person's enrolled, not ended SSH key
@@ -196,6 +223,9 @@ def edge_errors(doc: dict, e: dict) -> list[str]:
     if e.get("site_key") and e["site_key"] in (e["enrolment_key"], e["officer_key"],
                                                (e.get("node2") or {}).get("enrolment_key")):
         errs.append(f"{eid}: the site key is a key of its own, never a node's or the officer's (decision 0027)")
+    if e.get("site_key") and (e.get("site_pin") is not None or _ts(e["at"]) >= SITE_PIN_FROM):
+        from keyclerk import edge_relay
+        errs += [f"{eid}: {x}" for x in edge_relay.site_pin_errors(e.get("site_pin"), eid, e["site_key"], e["officer_key"])]
     nodes, nerrs = _nodes(eid, e, tpm if not terrs else None)
     errs += nerrs
     st = E.officer_statement(eid, o, e["officer_key"], nodes)
@@ -203,9 +233,10 @@ def edge_errors(doc: dict, e: dict) -> list[str]:
     if any(r.get("id") == eid and _ts(r["at"]) < t0 for r in doc.get("admin_revocations", [])):
         errs.append(f"{eid}: that edge id was ended before; an ended edge id is never used again: "
                     "enrol the machine under a new id")
-    mine = node_keys(e)
-    if any(k in node_keys(x) for x in doc.get("edges", []) if x is not e for k in mine) or len(set(mine)) != len(mine):
-        errs.append(f"{eid}: an enrolment key serves one edge")
+    mine = node_keys(e) + ([e["site_key"]] if e.get("site_key") else [])
+    others = set().union(*[keys_ever(doc, x["edge_id"]) for x in doc.get("edges", []) if x is not e])
+    if any(k in others for k in mine) or len(set(node_keys(e))) != len(node_keys(e)):
+        errs.append(f"{eid}: an enrolment key serves one edge (0.30 review B3: never a key another edge has held)")
     cust = e.get("custodians") or []
     if cust and (len({D.person_rec(doc, c) and D.person_rec(doc, c)["person"] for c in cust}) < 2
                  or any(D.kind_of(doc, c) != "tenant" for c in cust)):
@@ -305,7 +336,11 @@ def visit_lease_errors(doc: dict, v: dict, horizon_hours: int) -> list[str]:
 
 def current(doc: dict, e: dict, at: datetime) -> dict:
     """An edge as it stands at `at`: its record with the latest rotation in force applied (decision 0014c)."""
-    rots = [r for r in doc.get("edge_rotations", []) if r["edge"] == e["edge_id"] and _ts(r["at"]) <= at]
+    return _as_of(e, [r for r in doc.get("edge_rotations", []) if r["edge"] == e["edge_id"] and _ts(r["at"]) <= at])
+
+
+def _as_of(e: dict, rots: list[dict]) -> dict:
+    """An edge after these rotations, in the order they were applied."""
     if not rots:
         return e
     r = rots[-1]
@@ -314,6 +349,19 @@ def current(doc: dict, e: dict, at: datetime) -> dict:
     out.pop("node2", None)
     if r.get("node2"):
         out["node2"] = r["node2"]
+    for x in rots:                                  # #18: the newest rotation that set a site key; else the enrolment's
+        if x.get("site_key"):
+            out["site_key"] = x["site_key"]
+    return out
+
+
+def keys_ever(doc: dict, edge_id: str) -> set[str]:
+    """Every node and site key an edge has held, at enrolment and in each rotation (0.30 review B3, B4): none of them ever
+    serves another edge. The officer's key is left out: one officer may serve many edges."""
+    out = set()
+    for x in [y for y in doc.get("edges", []) if y["edge_id"] == edge_id] + \
+            [y for y in doc.get("edge_rotations", []) if y["edge"] == edge_id]:
+        out |= {k for k in (x.get("enrolment_key"), (x.get("node2") or {}).get("enrolment_key"), x.get("site_key")) if k}
     return out
 
 
@@ -372,6 +420,27 @@ def rotation_errors(doc: dict, r: dict) -> list[str]:
     errs += unlock_key_errors(rid, r.get("unlock_key"))
     nodes, nerrs = _nodes(rid, r, tpm)
     errs += nerrs
+    if r.get("site_key"):
+        from keyclerk import edge_relay
+        errs += [f"{rid}: {x}" for x in edge_relay.site_pin_errors(r.get("site_pin"), r["edge"], r["site_key"], r["officer_key"])]
+    n2 = (r.get("node2") or {}).get("enrolment_key")
+    new = [k for k in (r.get("enrolment_key"), n2, r.get("site_key")) if k]
+    others = set().union(*[keys_ever(doc, x["edge_id"]) for x in doc.get("edges", []) if x["edge_id"] != r["edge"]])
+    if any(k in others for k in new):                     # 0.30 review B3: no key serves two edges, now or ever
+        errs.append(f"{rid}: a key of this rotation is, or was, another edge's")
+    before = [x for x in doc.get("edge_rotations", []) if x["edge"] == r["edge"]]
+    before = before[:before.index(r)] if r in before else before
+    held = {k for x in [e] + before for k in (x.get("enrolment_key"), (x.get("node2") or {}).get("enrolment_key"),
+                                              x.get("site_key")) if k}
+    now_held = _as_of(e, before)                          # the edge as it stood before this rotation
+    in_force = set(node_keys(now_held)) | ({now_held["site_key"]} if now_held.get("site_key") else set())
+    if any(k in held - in_force for k in new):            # 0.30 review B4: a retired key does not come back
+        errs.append(f"{rid}: a key this edge retired comes back: a retired key may have been lost, so it never returns")
+    site = r.get("site_key") or now_held.get("site_key")  # 0.30 review B2: the site key in force after this rotation
+    if site and site in (r["enrolment_key"], r["officer_key"], n2):
+        errs.append(f"{rid}: the site key is a key of its own, never a node's or the officer's (decision 0027)")
+    if any(_ts(x["at"]) > t0 for x in before):            # 0.30 review B5: an older rotation never undoes a newer one
+        errs.append(f"{rid}: a newer rotation of this edge was applied first: propose this one again")
     st = E.officer_statement(r["edge"], r["officer"], r["officer_key"], nodes, purpose="rotation")
     errs += statement_errors(rid, r.get("statement"), st)
     errs += [x.replace(e["edge_id"] + ":", rid + ":") for x in officer_errors(doc, {**e, "officer": r["officer"]}, t0)]

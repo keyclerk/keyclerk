@@ -208,12 +208,17 @@ class EdgeStore:
             return rec
 
     def close_incident(self, edge_id: str, incident_id: str, by: str, note: str) -> dict | None:
+        return self.annotate_incident(edge_id, incident_id, {"closed": _iso(_now()), "closed_by": by, "close_note": note})
+
+    def annotate_incident(self, edge_id: str, incident_id: str, fields: dict) -> dict | None:
+        """Fields added to an incident (its close, or what a phoned unlock's use and receipt showed, edge protocol 1.7);
+        None when no such incident is kept."""
         with self.lock:
             items = self.incidents(edge_id, limit=self.INCIDENTS_KEPT)
             hit = next((x for x in items if x["incident_id"] == incident_id), None)
             if hit is None:
                 return None
-            hit.update(closed=_iso(_now()), closed_by=by, close_note=note)
+            hit.update(fields)
             f = self._dir(edge_id) / "incidents.jsonl"
             tmp = f.with_name(f.name + ".tmp")
             tmp.write_text("\n".join(json.dumps(x, sort_keys=True) for x in items) + "\n", encoding="utf-8")

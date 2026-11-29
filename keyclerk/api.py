@@ -90,6 +90,7 @@ ROUTES = [
     ("GET", "/edges", lambda d, w, p, b: d.edges(w)),
     ("POST", "/edges/{edge_id}/unlock", lambda d, w, p, b: d.phoned_unlock(w, p["edge_id"], b)),
     ("POST", "/edges/{edge_id}/unlock-sign-in", lambda d, w, p, b: d.unlock_statement(w, p["edge_id"], b)),
+    ("POST", "/edges/{edge_id}/unlock-receipt", lambda d, w, p, b: d.unlock_receipt(w, p["edge_id"], b)),   # 1.7
     ("POST", "/edges/{edge_id}/incidents/{incident_id}/close", lambda d, w, p, b: d.close_incident(w, p["edge_id"], p["incident_id"], b)),
     ("GET", "/me/visit-leases", lambda d, w, p, b: d.my_visit_leases(w)),
     ("POST", "/me/visit-leases/{lease_id}/carried", lambda d, w, p, b: d.carried_lease(w, p["lease_id"])),

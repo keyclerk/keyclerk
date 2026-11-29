@@ -21,6 +21,10 @@ L = {"lease_id": "L-1", "person": "idp:7c1f-ann", "target": "plc-ssh", "class": 
 V = {"lease_id": "V-1", "person": "idp:7c1f-ann", "targets": ["plc-ssh"], "from": 1000, "until": 300000}
 C = {"persons": ["idp:7c1f-ann"], "roles": ["operators"], "targets": ["plc-ssh"], "classes": ["low", "elevated"],
      "max_lease_hours": 8, "max_offline_hours": 72, "profile": "assured"}
+CU = {**C, "unlock": {"persons": ["idp:7c1f-ann"], "roles": ["operators"], "targets": ["plc-ssh"], "max_minutes": 30,
+                     "basic": False}}
+UE = {"kind": "unlock", "person": "idp:1111-bo", "roles": ["operators"], "targets": ["plc-ssh"], "minutes": 15,
+      "attested_profile": "assured"}
 ADMIT = {"person": "idp:7c1f-ann", "target": "plc-ssh", "leases": [L], "visit_leases": [V], "revoked": []}
 
 CASES = [
@@ -48,6 +52,17 @@ CASES = [
     ("ceiling", "decision", "outside on every count", {"ceiling": C, "entry": {"kind": "lease", "person": "idp:0000-x", "targets": ["db"], "class": "privileged", "hours": 9}}),
     ("ceiling", "decision", "a visit on a basic attestation", {"ceiling": C, "entry": {"kind": "visit", "person": "idp:7c1f-ann", "targets": ["plc-ssh"], "hours": 24, "attested_profile": "basic"}}),
     ("ceiling", "decision", "a visit on an assured attestation", {"ceiling": C, "entry": {"kind": "visit", "person": "idp:7c1f-ann", "targets": ["plc-ssh"], "hours": 24, "attested_profile": "assured"}}),
+    # edge protocol 1.7: phoned unlock, judged by the ceiling module (kind unlock); roles are the person's low-class leases
+    ("ceiling", "decision", "an unlock without the ceiling's unlock rules", {"ceiling": C, "entry": UE}),
+    ("ceiling", "decision", "an unlock for a named person", {"ceiling": CU, "entry": {**UE, "person": "idp:7c1f-ann", "roles": []}}),
+    ("ceiling", "decision", "an unlock for a role", {"ceiling": CU, "entry": UE}),
+    ("ceiling", "decision", "an unlock outside the persons and roles", {"ceiling": CU, "entry": {**UE, "roles": ["visitors"]}}),
+    ("ceiling", "decision", "an unlock onto another target", {"ceiling": {**CU, "targets": ["plc-ssh", "db"]}, "entry": {**UE, "targets": ["db"]}}),
+    ("ceiling", "decision", "an unlock longer than the rules allow", {"ceiling": CU, "entry": {**UE, "minutes": 45}}),
+    ("ceiling", "decision", "an unlock without minutes", {"ceiling": CU, "entry": {k: v for k, v in UE.items() if k != "minutes"}}),
+    ("ceiling", "decision", "an unlock without a target", {"ceiling": CU, "entry": {**UE, "targets": []}}),
+    ("ceiling", "decision", "an unlock on a basic attestation", {"ceiling": CU, "entry": {**UE, "attested_profile": "basic"}}),
+    ("ceiling", "decision", "an unlock on a basic attestation with consent", {"ceiling": {**CU, "unlock": {**CU["unlock"], "basic": True}}, "entry": {**UE, "attested_profile": "basic"}}),
 ]
 
 
@@ -149,6 +164,16 @@ def verifier_cases() -> dict:
          pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
         ("a null dropped (1.6)", reseal(bk, good, lambda d: {**d, "dropped": None}), pins, {"serial": 6},
          "2026-10-23T13:00:00Z"),
+        ("a bundle with the unlock limits (1.7)", reseal(bk, good, lambda d: {**d, "unlock_limits": {"max_minutes": 60,
+                                                                                                    "per_hour": 3}}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("unlock limits past a day (1.7)", reseal(bk, good, lambda d: {**d, "unlock_limits": {"max_minutes": 1441,
+                                                                                            "per_hour": 3}}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("unlock limits with another member (1.7)", reseal(bk, good, lambda d: {**d, "unlock_limits": {
+            "max_minutes": 60, "per_hour": 3, "per_day": 9}}), pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("a null unlock_limits (1.7)", reseal(bk, good, lambda d: {**d, "unlock_limits": None}), pins, {"serial": 6},
+         "2026-10-23T13:00:00Z"),
     ]
     import edge_verifier_vectors                        # an edge implementation's vectors, verdicts from this checkout
     cases += edge_verifier_vectors.cases()
@@ -174,6 +199,25 @@ def ssh_line(kind: str, *fields: bytes, comment: str = "", blob_kind: str | None
     s = lambda b: len(b).to_bytes(4, "big") + b      # noqa: E731
     blob = s((blob_kind or kind).encode()) + b"".join(s(f) for f in fields)
     return " ".join(x for x in (kind, base64.b64encode(blob).decode(), comment) if x)
+
+
+def site_pin_cases() -> list:
+    """Edge protocol 1.7: the site key's pin. Fixed seed keys; never use them for anything else."""
+    from datetime import datetime, timezone
+    from keyclerk import edge as E
+    from keyclerk import edge_relay as R
+    site, officer, other = (E.Ed25519PrivateKey.from_private_bytes(bytes([b]) * 32) for b in (0x51, 0x4f, 0x6f))
+    S, O = E.public_hex(site), E.public_hex(officer)
+    at = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
+    sign = lambda st, *ks: __import__("functools").reduce(lambda o, k: E.cosign(k, o, R.SITE_PIN_FORMAT), ks, st)  # noqa: E731
+    good = sign(R.site_pin_statement("edge-a", S, O, at), site, officer)
+    return [{"name": n, "sealed": s, "edge": e, "site_key": S, "officer_key": O} for n, s, e in (
+        ("a pin the site key and the officer signed", good, "edge-a"),
+        ("for another edge", good, "edge-b"),
+        ("signed by the officer only", sign(R.site_pin_statement("edge-a", S, O, at), officer), "edge-a"),
+        ("signed by another key than the site key", sign(R.site_pin_statement("edge-a", S, O, at), other, officer), "edge-a"),
+        ("naming another site key", sign(R.site_pin_statement("edge-a", E.public_hex(other), O, at), site, officer), "edge-a"),
+        ("with another member", sign({**R.site_pin_statement("edge-a", S, O, at), "note": "x"}, site, officer), "edge-a"))]
 
 
 def unlock_binding_cases() -> tuple[list, list]:
@@ -249,6 +293,7 @@ def families() -> dict:
             "max_lease_hours": 720, "max_offline_hours": 12, "profile": "assured", "remote_reach": "off", "ports": [22],
             "signed_at": "2026-10-23T10:00:00Z"}
     sc = E.seal_ceiling(ok, cdoc)
+    unlock_rules = {"persons": ["idp:7c1f-ann"], "roles": [], "targets": ["plc-ssh"], "max_minutes": 30, "basic": False}
     ceilings = [
         ("a sealed ceiling", sc, "edge-a", OK_, 0),
         ("below the floor held", sc, "edge-a", OK_, 3),
@@ -257,6 +302,12 @@ def families() -> dict:
         ("a member missing", E.seal_ceiling(ok, {k: v for k, v in cdoc.items() if k != "ports"}), "edge-a", OK_, 0),
         ("the bytes re-encoded with spaces", {**sc, "bytes": base64.b64encode(json.dumps(E.opened(sc), sort_keys=True).encode()).decode()},
          "edge-a", OK_, 0),
+        ("with phoned-unlock rules (1.7)", E.seal_ceiling(ok, {**cdoc, "unlock": unlock_rules}), "edge-a", OK_, 0),
+        ("phoned-unlock rules without a target", E.seal_ceiling(ok, {**cdoc, "unlock": {**unlock_rules, "targets": []}}),
+         "edge-a", OK_, 0),
+        ("phoned-unlock rules with an unknown member", E.seal_ceiling(ok, {**cdoc, "unlock": {**unlock_rules, "hours": 1}}),
+         "edge-a", OK_, 0),
+        ("an unknown member beside unlock", E.seal_ceiling(ok, {**cdoc, "relock": unlock_rules}), "edge-a", OK_, 0),
     ]
     t = datetime(2026, 10, 24, 9, 0, tzinfo=timezone.utc)
     pins = {"edge": "edge-a", "bundle_key": E.public_hex(bk), "officer_key": OK_, "release_key": None}
@@ -282,6 +333,14 @@ def families() -> dict:
         ("another nonce gives another code", {**u, "nonce": "n0nce0002"}),
         ("a field with a pipe is refused", {**u, "target": "plc|ssh"}),
         ("an unlock key that is not on the curve", {**u, "edge_public": E._b64u(b"\x04" + b"\x01" * 64)}),
+    ]
+    code_u = E.unlock_code(E.unlock_secret(E.unlock_private(dp), dpub, epub, "edge-a", nid), "edge-a", nid,
+                           u["person"], u["fingerprint"], u["target"], u["nonce"], u["minutes"])
+    receipts = [                                         # edge protocol 1.7: what the node shows once it granted
+        ("the receipt both sides compute", {**u, "code": code_u}),
+        ("another code gives another receipt", {**u, "code": "A" * 10}),
+        ("another nonce gives another receipt", {**u, "nonce": "n0nce0002", "code": code_u}),
+        ("a field with a pipe is refused", {**u, "target": "plc|ssh", "code": code_u}),
     ]
     rk = _key(7)
     RK = E.public_hex(rk)
@@ -448,6 +507,8 @@ def families() -> dict:
         "ceilings": [{"name": n, "sealed": s, "edge": e, "officer_key": k, "floor": fl} for n, s, e, k, fl in ceilings],
         "ended": [{"name": n, "sealed": s, "pins": p, "enrolment_key": k} for n, s, p, k in ended],
         "unlock": [{"name": n, **c} for n, c in unlock],
+        "unlock_receipt": [{"name": n, **c} for n, c in receipts],          # edge protocol 1.7
+        "site_pin": site_pin_cases(),                                       # edge protocol 1.7
         "ssh_fingerprint": unlock_binding_cases()[0],
         "unlock_binding": unlock_binding_cases()[1],
         "module_bytes": [{"name": n, "wasm": base64.b64encode(w).decode(), "sha256": h} for n, w, h in modules],
@@ -489,8 +550,16 @@ def families() -> dict:
                        ("signed by the site key without the node", site(node=False), "promotion",
                         "2026-11-05T12:00:00Z"))]
     notes = {"statements": "unseal_multi(sealed, required, format); ok, and what it says when ok",
-             "ssh_fingerprint": "the OpenSSH SHA256 fingerprint of a public key line: SHA256: and the unpadded base64 "
-                                "of the key blob's SHA-256; null for anything that is not a key line (KeyClerk 0.29.1)",
+             "ssh_fingerprint": "a public key line's type read from its blob (key_type) and its OpenSSH SHA256 "
+                                "fingerprint: SHA256: and the unpadded base64 of the key blob's SHA-256; null for both "
+                                "when the blob is not a key of the type the line names (KeyClerk 0.29.1)",
+             "site_pin": "a site key's pin (kc-edge-site-pin-v1, edge protocol 1.7): {edge, site_key, officer_key, at}, "
+                         "signed by exactly the site key and the officer over the same bytes, for this edge, site key "
+                         "and officer key: ok",
+             "unlock_receipt": "the receipt a node shows once it granted from a phoned unlock code (edge protocol 1.7): "
+                               "base32 of HMAC-SHA256 under the unlock secret over kc-unlock-v2-receipt and the unlock's "
+                               "fields and the code, the first 6 characters; computed from either side as for unlock, "
+                               "both equal expected.receipt, or both refuse (null)",
              "unlock_binding": "what a phoned unlock may be bound to (the phoned-unlock binding, KeyClerk 0.29.1): "
                                "bound, or the first of format, no_key, not_enrolled, software_key, no_lease, for the "
                                "person's live key lines, the request's fingerprint and whether they hold a lease for "

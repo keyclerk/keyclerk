@@ -163,6 +163,12 @@ def key_id(hexkey: str) -> str:
     return sha256(bytes.fromhex(hexkey))[:16]
 
 
+def unlock_key_id(b64: str) -> str:
+    """A phoned-unlock public key's short id, as `edge_cli unlock-keygen` prints it and the approval page shows it: the
+    first 16 hex characters of the SHA-256 of its 65 raw bytes."""
+    return sha256(base64.urlsafe_b64decode(b64 + "="))[:16]
+
+
 def load_public(hexkey: str) -> Ed25519PublicKey:
     if not isinstance(hexkey, str) or not re.fullmatch(r"[0-9a-f]{64}", hexkey):
         raise ValueError("an Ed25519 public key is 64 lower-case hex characters")
@@ -459,6 +465,10 @@ CEILING_KEYS = {"format", "key_id", "edge", "serial", "persons", "roles", "targe
                 "max_offline_hours", "profile", "remote_reach", "ports", "signed_at"}
 
 
+CEILING_OPTIONAL = {"unlock"}                       # edge protocol 1.7: phoned unlock, denied without it
+UNLOCK_RULE_KEYS = {"persons", "roles", "targets", "max_minutes", "basic"}
+
+
 def _strs(x) -> bool:
     return isinstance(x, list) and len(x) <= 500 and all(isinstance(v, str) and 0 < len(v) <= 256 for v in x)
 
@@ -477,8 +487,8 @@ def check_ceiling(edge_id: str, officer_hex: str, sealed, floor: int = 0) -> tup
         if str(e).startswith("a wrong signer"):
             return ["the ceiling is not signed with the edge officer's key"], None
         return [f"the ceiling: {e}"], None
-    if set(ceiling) != CEILING_KEYS:
-        return [f"a ceiling has exactly {', '.join(sorted(CEILING_KEYS))}"], None
+    if not CEILING_KEYS <= set(ceiling) <= CEILING_KEYS | CEILING_OPTIONAL:
+        return [f"a ceiling has exactly {', '.join(sorted(CEILING_KEYS))}, and optionally unlock"], None
     errs = []
     if ceiling["edge"] != edge_id:
         errs.append("the ceiling names another edge")
@@ -504,7 +514,25 @@ def check_ceiling(edge_id: str, officer_hex: str, sealed, floor: int = 0) -> tup
         errs.append("ports: whole numbers from 1 to 65535")
     if not isinstance(ceiling["signed_at"], str) or not TIME.fullmatch(ceiling["signed_at"]):
         errs.append("signed_at: a UTC time like 2026-10-23T10:00:00Z")
+    if "unlock" in ceiling:
+        errs += unlock_rule_errors(ceiling["unlock"])
     return errs, (ceiling if not errs else None)
+
+
+def unlock_rule_errors(u) -> list[str]:
+    """A ceiling's phoned-unlock rules (edge protocol 1.7): {persons, roles, targets, max_minutes, basic}; max_minutes
+    1 to 1440 (edge.rego's unlock_max_minutes caps it further); basic true lets a basic edge take phoned unlocks."""
+    if not isinstance(u, dict) or set(u) != UNLOCK_RULE_KEYS:
+        return [f"unlock: exactly {', '.join(sorted(UNLOCK_RULE_KEYS))}"]
+    errs = [f"unlock.{k}: a list of names" for k in ("persons", "roles", "targets") if not _strs(u[k])]
+    m = u["max_minutes"]
+    if not isinstance(m, int) or isinstance(m, bool) or not 1 <= m <= 1440:
+        errs.append("unlock.max_minutes: 1 to 1440")
+    if not isinstance(u["basic"], bool):
+        errs.append("unlock.basic: true or false")
+    if not errs and not u["targets"]:
+        errs.append("unlock.targets: at least one target")
+    return errs
 
 
 # --- policy release manifests (the policy is not signed by the bundle key) -------------------------------------
@@ -538,7 +566,7 @@ def verify_module(raw: bytes, expected_sha256: str) -> list[str]:
 def build_bundle(edge_id: str, serial: int, issued: datetime, horizons: dict, leases: list[dict], visit_leases: list[dict],
                  revoked: list[str], ceiling: dict | None, policy: dict, key: Ed25519PrivateKey,
                  governed_roles: list[str] | None = None, records_head: dict | None = None,
-                 dropped: list[dict] | None = None) -> dict:
+                 dropped: list[dict] | None = None, unlock_limits: dict | None = None) -> dict:
     """One sealed bundle. The newest bundle is complete: whatever an edge holds that is not in it has ended.
     leases: [{lease_id, person, username, email, key_id, target, role, class, from, until, max_session_hours}];
     visit_leases: [{lease_id, person, username, ssh_key, targets, role, from, until}];
@@ -562,7 +590,24 @@ def build_bundle(edge_id: str, serial: int, issued: datetime, horizons: dict, le
         body["records_head"] = records_head
     if dropped is not None:
         body["dropped"] = bundle_dropped(dropped)
+    if unlock_limits is not None:                       # edge protocol 1.7: edge.rego's phoned-unlock limits
+        errs = unlock_limits_errors(unlock_limits)
+        if errs:
+            raise ValueError(errs[0])
+        body["unlock_limits"] = {"max_minutes": unlock_limits["max_minutes"], "per_hour": unlock_limits["per_hour"]}
     return seal(key, body, BUNDLE_FORMAT)
+
+
+def unlock_limits_errors(u, member: str = "unlock_limits") -> list[str]:
+    """Edge protocol 1.7: {max_minutes 1 to 1440, per_hour 1 to 60}, the policy's unlock_max_minutes and
+    unlock_per_hour, so a node's own limits follow edge.rego instead of a value it was built with."""
+    if not isinstance(u, dict) or set(u) != {"max_minutes", "per_hour"}:
+        return [f"{member}: {{max_minutes, per_hour}}"]
+    if not _whole(u["max_minutes"], 1) or u["max_minutes"] > 1440:
+        return [f"{member}.max_minutes: 1 to 1440"]
+    if not _whole(u["per_hour"], 1) or u["per_hour"] > 60:
+        return [f"{member}.per_hour: 1 to 60"]
+    return []
 
 
 DROPPED_MAX, DROPPED_WHY_MAX, DROPPED_TEXT_MAX = 100, 4, 200     # edge protocol 1.6: a few KB at most
@@ -670,6 +715,8 @@ def _bundle_shape(b: dict) -> list[str]:
         errs += records_head_errors(b["records_head"])
     if "dropped" in b:                                  # edge protocol 1.6; null is refused, never read as absent
         errs += dropped_errors(b["dropped"])
+    if "unlock_limits" in b:                            # edge protocol 1.7; null is refused, never read as absent
+        errs += unlock_limits_errors(b["unlock_limits"])
     return errs
 
 
@@ -749,6 +796,7 @@ def _verify_bundle(b: dict, pins: dict, state: dict, now: datetime, ceiling_chec
                 "governed_roles": [x["displayName"] for x in b["governed_roles"]] if "governed_roles" in b else None,
                 "records_head": b.get("records_head"),
                 "dropped": b.get("dropped", []),          # 1.6: why the signer left a lease out; informs, never grants
+                "unlock_limits": b.get("unlock_limits"),  # 1.7: edge.rego's phoned-unlock limits, None when absent
                 "state": {"serial": b["serial"], "newest": max(issued, newest or issued).strftime(ISO),   # signed times only
                           "ceiling_serial": int(doc["serial"]) if doc else floor}}
 
@@ -948,6 +996,22 @@ def unlock_code(secret: bytes, edge_id: str, node_key_id: str, person: str, key_
         raise ValueError("an unlock field is non-empty text without | or a line break")
     msg = "|".join(fields).encode("utf-8")
     return base64.b32encode(hmac.new(secret, msg, hashlib.sha256).digest()).decode("ascii")[:10]
+
+
+UNLOCK_RECEIPT_CONTEXT = "kc-unlock-v2-receipt"
+
+
+def unlock_receipt(secret: bytes, edge_id: str, node_key_id: str, person: str, key_fingerprint: str, target: str,
+                   nonce: str, minutes: int, code: str) -> str:
+    """Edge protocol 1.7: what the node shows once it granted from a code, and the person reads back to the approver:
+    6 base32 characters (RFC 4648, upper case) of HMAC-SHA256 under the same secret, over the unlock's fields and the
+    code. A receipt read back proves the code reached the node it was bound to and was taken."""
+    import hmac
+    fields = (UNLOCK_RECEIPT_CONTEXT, edge_id, node_key_id, person, key_fingerprint, target, nonce, str(minutes), code)
+    if any(not isinstance(f, str) or not f or "|" in f or "\n" in f or "\r" in f for f in fields):
+        raise ValueError("an unlock field is non-empty text without | or a line break")
+    msg = "|".join(fields).encode("utf-8")
+    return base64.b32encode(hmac.new(secret, msg, hashlib.sha256).digest()).decode("ascii")[:6]
 
 
 def rollover_statement(edge_id: str, old_key: str, new_key: str, at: str) -> dict:

@@ -1862,6 +1862,23 @@
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
             "description": "the site's physical key (decisions 0027 and 0031), pinned on site in the edge's enrolment: it signs a node's break-glass promotion (kc-edge-site-v1, purpose promotion), which the desk verifies against it"
+          },
+          "site_pin": {
+            "type": "object",
+            "description": "kc-edge-site-pin-v1: the site key and the officer cosign the site key being set or changed (edge protocol 1.7, 0.30 review B1)",
+            "required": [
+              "bytes",
+              "signatures"
+            ],
+            "properties": {
+              "bytes": {
+                "type": "string"
+              },
+              "signatures": {
+                "type": "array"
+              }
+            },
+            "additionalProperties": false
           }
         }
       }
@@ -2072,6 +2089,11 @@
             "pattern": "^[A-Za-z0-9_-]{87}$",
             "description": "the edge node's P-256 public key for phoned unlock (kc-unlock-v2), uncompressed SEC1, base64url"
           },
+          "site_key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "the site key this rotation sets or replaces (decision 0027, #18); without it the edge keeps the one it has"
+          },
           "node2": {
             "type": "object",
             "additionalProperties": false,
@@ -2129,6 +2151,23 @@
                 }
               }
             }
+          },
+          "site_pin": {
+            "type": "object",
+            "description": "kc-edge-site-pin-v1: the site key and the officer cosign the site key being set or changed (edge protocol 1.7, 0.30 review B1)",
+            "required": [
+              "bytes",
+              "signatures"
+            ],
+            "properties": {
+              "bytes": {
+                "type": "string"
+              },
+              "signatures": {
+                "type": "array"
+              }
+            },
+            "additionalProperties": false
           }
         }
       }
