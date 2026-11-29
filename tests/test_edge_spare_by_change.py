@@ -65,7 +65,7 @@ def test_the_rotation_waits_for_the_security_officer_and_describes_the_spare(edg
     r = _rotate(desk, approve=False)
     assert r["outcome"] == "pending"
     c = next(x for x in desk.changes(W(INGRID))["pending"] if x["change_id"] == r["change_id"])
-    text = " ".join(f"{l['kind']} {l.get('detail') or ''}" for l in c["what"])
+    text = " ".join(f"{ln['kind']} {ln.get('detail') or ''}" for ln in c["what"])
     assert E.key_id(E.public_hex(NODE2)) in text and E.key_id(E.public_hex(SITE)) in text
 
 
@@ -155,5 +155,5 @@ def test_a_rotation_shows_what_it_removes_and_keeps(edge_server):
     assert _rotate(desk)["outcome"] == "applied"
     r = _rotate(desk, node2=None, site=None, approve=False)
     c = next(x for x in desk.changes(W(INGRID))["pending"] if x["change_id"] == r["change_id"])
-    kinds = [l["kind"] for l in c["what"]]
+    kinds = [ln["kind"] for ln in c["what"]]
     assert "second node removed" in kinds and "site key unchanged" in kinds

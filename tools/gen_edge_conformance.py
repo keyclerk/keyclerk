@@ -207,17 +207,17 @@ def site_pin_cases() -> list:
     from keyclerk import edge as E
     from keyclerk import edge_relay as R
     site, officer, other = (E.Ed25519PrivateKey.from_private_bytes(bytes([b]) * 32) for b in (0x51, 0x4f, 0x6f))
-    S, O = E.public_hex(site), E.public_hex(officer)
+    S, OK = E.public_hex(site), E.public_hex(officer)
     at = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
     sign = lambda st, *ks: __import__("functools").reduce(lambda o, k: E.cosign(k, o, R.SITE_PIN_FORMAT), ks, st)  # noqa: E731
-    good = sign(R.site_pin_statement("edge-a", S, O, at), site, officer)
-    return [{"name": n, "sealed": s, "edge": e, "site_key": S, "officer_key": O} for n, s, e in (
+    good = sign(R.site_pin_statement("edge-a", S, OK, at), site, officer)
+    return [{"name": n, "sealed": s, "edge": e, "site_key": S, "officer_key": OK} for n, s, e in (
         ("a pin the site key and the officer signed", good, "edge-a"),
         ("for another edge", good, "edge-b"),
-        ("signed by the officer only", sign(R.site_pin_statement("edge-a", S, O, at), officer), "edge-a"),
-        ("signed by another key than the site key", sign(R.site_pin_statement("edge-a", S, O, at), other, officer), "edge-a"),
-        ("naming another site key", sign(R.site_pin_statement("edge-a", E.public_hex(other), O, at), site, officer), "edge-a"),
-        ("with another member", sign({**R.site_pin_statement("edge-a", S, O, at), "note": "x"}, site, officer), "edge-a"))]
+        ("signed by the officer only", sign(R.site_pin_statement("edge-a", S, OK, at), officer), "edge-a"),
+        ("signed by another key than the site key", sign(R.site_pin_statement("edge-a", S, OK, at), other, officer), "edge-a"),
+        ("naming another site key", sign(R.site_pin_statement("edge-a", E.public_hex(other), OK, at), site, officer), "edge-a"),
+        ("with another member", sign({**R.site_pin_statement("edge-a", S, OK, at), "note": "x"}, site, officer), "edge-a"))]
 
 
 def unlock_binding_cases() -> tuple[list, list]:

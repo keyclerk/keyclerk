@@ -18,14 +18,14 @@ def _pending(desk, cid, who=INGRID):
 
 
 def _details(c):
-    return " | ".join(f"{l['kind']}: {l.get('member') or ''} {l.get('detail') or ''}" for l in c["what"])
+    return " | ".join(f"{ln['kind']}: {ln.get('member') or ''} {ln.get('detail') or ''}" for ln in c["what"])
 
 
 def test_an_enrolment_shows_the_edge_the_officer_the_keys_and_the_targets(desk):
     r = enrol(desk)
     assert r["outcome"] == "pending"
     c = _pending(desk, r["change_id"])
-    kinds = [l["kind"] for l in c["what"]]
+    kinds = [ln["kind"] for ln in c["what"]]
     assert kinds[0] == "edge" and "node key" in kinds and kinds.count("custodian") == 2 and "target" in kinds
     text = _details(c)
     assert "enrol edge plant-a" in text and EVA in text
@@ -58,7 +58,7 @@ def test_every_target_of_a_large_enrolment_is_on_its_own_line(desk):
                                 "targets": targets})
     assert r["outcome"] == "pending", r.get("reasons")
     c = _pending(desk, r["change_id"])
-    assert sum(1 for l in c["what"] if l["kind"] == "target") == 200
+    assert sum(1 for ln in c["what"] if ln["kind"] == "target") == 200
 
 
 def test_the_unlock_key_id_is_what_unlock_keygen_prints():
