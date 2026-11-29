@@ -152,7 +152,7 @@ S = {
                           "waiting_for": d(arr(obj({"anchor": ANCHOR, "name": NULLS(TEXT)}), 50),
                                            "who could add the key it still needs"),
                           "can_approve": {"type": "boolean"}, "can_withdraw": {"type": "boolean"}, "can_sign": {"type": "boolean"},
-                          "what": d(arr(ref("ChangeLine"), 20), "what it changes, one line per record: check it before you sign"),
+                          "what": d(arr(ref("ChangeLine"), 250), "what it changes, one line per record: check it before you sign"),
                           "approval_names": arr(NULLS(TEXT), 20)}),
     "ChangeLine": obj({"kind": TEXT, "group": NULLS(ID), "risk": NULLS(TEXT), "member": NULLS(ANCHOR), "member_name": NULLS(TEXT),
                        "start": NULLS(TIME), "end": NULLS(TIME), "detail": NULLS(TEXT),
@@ -449,6 +449,11 @@ doc = {
         "/edges/{edge_id}/unlock-sign-in": {"post": op("Start the fresh sign-in that signs one phoned unlock (where approval "
                                                        "proofs are required): the broker URL to go to; the code is shown "
                                                        "after it", {"type": "object"}, ["edge_id"], body={"type": "object"},
+                                                       codes=W, tag="change")},
+        "/edges/{edge_id}/unlock-receipt": {"post": op("Note the receipt the person reads back from the node after a "
+                                                       "phoned unlock (edge protocol 1.7): {nonce, receipt}; answers "
+                                                       "whether it matches the code read, never what it should be",
+                                                       {"type": "object"}, ["edge_id"], body={"type": "object"},
                                                        codes=W, tag="change")},
         "/edges/{edge_id}/incidents/{incident_id}/close": {"post": op("Close an edge incident (its officer or the security officer)",
                                                                       {"type": "object"}, ["edge_id", "incident_id"], body={"type": "object"},

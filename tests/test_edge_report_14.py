@@ -101,11 +101,11 @@ def test_removals_are_kept_once_per_lease_and_refused_when_malformed(edge_server
 def test_the_bastion_declares_what_it_enforces_and_a_change_is_an_incident(edge_server):
     base, desk = edge_server
     decl = {"product": "warpgate", "version": "0.30.1", "capabilities": ["expires_grants", "records_sessions",
-                                                                         "a_future_token"], "adapter": ["reads_hardening"]}
+                                                                         "a_future_token"], "adapter": ["reads_hardening", "names_person"]}
     assert _report(base, bastion=decl)[0] == 200
     seen = desk.edge_store.state("plant-a")["report"]["bastion"]
     assert seen == {"product": "warpgate", "version": "0.30.1", "capabilities": ["expires_grants", "records_sessions"],
-                    "adapter": ["reads_hardening"], "unknown": ["a_future_token"]}   # kept apart, never refused
+                    "adapter": ["names_person", "reads_hardening"], "unknown": ["a_future_token"]}   # kept apart, never refused
     assert _report(base, bastion={**decl, "capabilities": ["records_sessions"]})[0] == 200
     assert "bastion_changed" in _kinds(desk)
     assert _report(base)[0] == 200

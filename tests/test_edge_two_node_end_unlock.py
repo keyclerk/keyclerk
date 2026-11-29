@@ -46,6 +46,10 @@ def unlock(desk, who: str, edge_id: str, body: dict) -> dict:
 SK = ("sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIKz7Jq4mWb5XoQnD2rT8vY1uL6eN3hF9pC0sA7"
       "dG4kM2AAAABHNzaDo= ann@yubikey")                    # a FIDO hardware key line (the edge also asks presence)
 FP = edge_records.ssh_fingerprint(SK)                    # the fingerprint ssh-keygen -l shows for that key
+OTHER = "ssh-ed25519 " + __import__("base64").b64encode(
+    b"".join(len(f).to_bytes(4, "big") + f for f in (b"ssh-ed25519", bytes(range(64, 96))))).decode() + " someone@else"
+OTHER_FP = edge_records.ssh_fingerprint(OTHER)         # a real key line, built from its fields, of someone else's key
+assert OTHER_FP
 
 
 def hardware_key(desk, person=ANN, pub=ANN_PUB, ssh=SK):
@@ -60,6 +64,18 @@ def hardware_key(desk, person=ANN, pub=ANN_PUB, ssh=SK):
     if r["outcome"] == "pending":
         desk.approve(W(INGRID), r["change_id"])
     return next(k["key_id"] for k in desk.store.load()["person_keys"] if k["anchor"] == person and k.get("ssh_key") == ssh)
+
+
+def allow_unlock(desk, edge_id="plant-u", serial=1, persons=(ANN,), roles=(), targets=("plc-ssh",), max_minutes=60,
+                 basic=True):
+    """Edge protocol 1.7: phoned unlock only where the officer's sealed ceiling allows it. The officer seals one with
+    unlock rules, and one bundle is cut so the checking signer holds it too. basic: these tests do not attest the edge."""
+    from test_edge_api import ceiling
+    c = {**ceiling(serial), "edge": edge_id,
+         "unlock": {"persons": list(persons), "roles": list(roles), "targets": list(targets), "max_minutes": max_minutes,
+                    "basic": basic}}
+    desk.set_ceiling(W(EVA), edge_id, {"ceiling": E.seal_ceiling(OFFICER_KEY, c)})
+    desk.edge_bundle(edge_id)
 
 
 @pytest.fixture
@@ -81,6 +97,7 @@ def two_nodes(edge_server, monkeypatch):
                         lambda doc, e, at: {**real(doc, e, at), "node2": node2} if e.get("edge_id") == "plant-u"
                         else real(doc, e, at))
     hardware_key(desk)
+    allow_unlock(desk)
     return base, desk, ek
 
 
@@ -110,9 +127,9 @@ def test_a_phoned_unlock_names_the_node_and_uses_that_nodes_unlock_key(two_nodes
                              "plant-u", node, ANN, FP, "plc-ssh", "n-1", 30)
     assert out["node"] == node and out["code"] == on_node2                        # node 2 computes the same code
     n1 = E.key_id(E.public_hex(ek))
-    out1 = unlock(desk, FINN, "plant-u", {**BODY, "node": n1})
+    out1 = unlock(desk, FINN, "plant-u", {**BODY, "node": n1, "nonce": "n-2"})   # each code its own nonce (1.7)
     on_node1 = E.unlock_code(E.unlock_secret(UNLOCK1, desk_pub, E.unlock_public(UNLOCK1), "plant-u", n1),
-                             "plant-u", n1, ANN, FP, "plc-ssh", "n-1", 30)
+                             "plant-u", n1, ANN, FP, "plc-ssh", "n-2", 30)
     assert out1["code"] == on_node1 != out["code"]
 
 
@@ -131,10 +148,11 @@ def test_a_desk_that_skips_its_checks_still_gets_no_code_it_should_not(two_nodes
 
         from keyclerk.approvals import unlock_statement
         realm = desk.store.load()["realm"]
-        st = unlock_statement(realm, "plant-u", node, approver, person, "plc-ssh", FP, "n-1", 30)
+        nonce = "n-" + secrets.token_hex(4)               # each code its own nonce (1.7)
+        st = unlock_statement(realm, "plant-u", node, approver, person, "plc-ssh", FP, nonce, 30)
         return signer.unlock({"edge_id": "plant-u", "fields": {"approver": approver, "person": person,
                                                                "target": "plc-ssh", "key_fingerprint": FP,
-                                                               "nonce": "n-1", "minutes": 30, "node": node,
+                                                               "nonce": nonce, "minutes": 30, "node": node,
                                                                "proof": f"signed:{st}:{approver}#{secrets.token_hex(4)}"}})
     with pytest.raises(SignerRefused, match="only an unlock approver"):
         ask(ANN)
@@ -175,6 +193,8 @@ def test_with_proofs_required_an_unlock_is_the_approvers_own_fresh_signature(two
     assert st["by"] == GINA and st["edge"] == "plant-u"
     out = desk.phoned_unlock(W(GINA), "plant-u", body, proof=f"signed:{st['nonce']}:{GINA}")
     assert out["code"]
+    body = {**body, "nonce": "n-5"}                    # each code its own nonce (1.7)
+    st = desk.unlock_statement(W(GINA), "plant-u", body)
     other = desk.unlock_statement(W(GINA), "plant-u", {**body, "minutes": 5})["nonce"]
     with pytest.raises(Refusal, match="does not sign this unlock"):              # a proof for another unlock
         desk.phoned_unlock(W(GINA), "plant-u", body, proof=f"signed:{other}:{GINA}")
@@ -189,7 +209,7 @@ def test_a_code_binds_only_the_persons_own_key_for_a_target_they_may_use(two_nod
     base, desk, ek = two_nodes
     with_proofs(desk, monkeypatch)
     node = E.key_id(E.public_hex(NODE2))
-    other = edge_records.ssh_fingerprint("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP" + "Q" * 42 + " someone@else")
+    other = OTHER_FP
     assert other and other != FP
     with pytest.raises(Refusal, match="not one of that person's enrolled hardware keys"):
         unlock(desk, GINA, "plant-u", {**BODY, "node": node, "key_fingerprint": other})
@@ -222,7 +242,7 @@ def test_the_signer_refuses_a_foreign_key_whatever_the_desk_checked(two_nodes, m
     base, desk, ek = two_nodes
     with_proofs(desk, monkeypatch)
     node = E.key_id(E.public_hex(NODE2))
-    other = edge_records.ssh_fingerprint("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP" + "Q" * 42 + " someone@else")
+    other = OTHER_FP
     realm = desk.store.load()["realm"]
     st = unlock_statement(realm, "plant-u", node, GINA, ANN, "plc-ssh", other, "n-9", 30)
     with pytest.raises(SignerRefused, match="not one of that person's enrolled hardware keys"):

@@ -3,6 +3,54 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.30.0 (2026-11-29)
+- The approval page describes an edge enrolment or key rotation record by record: the edge, the officer and the
+  officer's key, the node's enrolment key and unlock key by the ids `edge_cli` prints, the custodians, the unlock
+  approvers, the TPM pins and every target. Before, it said it could not describe the change, so the security
+  officer's key approved without seeing what it approved. Every record kind a change can hold now has words, and a
+  test fails for a new kind without them. A change shows up to 250 lines (was 20), so an enrolment's targets all fit.
+- `edge_cli unlock-keygen` prints the unlock key's id (`unlock_key_id`), the same id the approval page shows.
+- A phoned unlock needs the officer's consent in the edge's sealed ceiling: the desk and the checking signer refuse a
+  code for a person, target or length the ceiling's `unlock` rules do not name, and on an edge not attested assured
+  unless the rules say `basic`. As for leases, a role admits only through a low-class lease, and an edge whose
+  officer is not independent of the core takes no phoned unlock. A ceiling without `unlock` allows no phoned unlock,
+  so after upgrading, phoned unlock stays off until the officer seals a ceiling with unlock rules. An edge before
+  protocol 1.7 refuses such a ceiling (and with it every lease): upgrade the edge first.
+- Your home page shows your own anchor, with a copy button: an edge officer names themself by anchor in
+  `edge_cli statement --officer`, and before only the root could read anchors, on People.
+- `edge_cli enrol-change STATEMENT` writes the `enrol_edge` change the Edges page asks for (a `rotate_edge` change for
+  a rotation statement), its keys, nodes and unlock keys taken from the cosigned statement, with the targets, profile,
+  custodians, unlock approvers, site key and TPM records given on the command line. It refuses a statement that not
+  every node and the officer have signed. Before, the page named a command that did not exist.
+- Edge protocol 1.7: the officer's sealed ceiling may carry phoned-unlock rules, `unlock: {persons, roles, targets,
+  max_minutes, basic}`, judged by the ceiling module as the entry kind `unlock`. `edge_cli ceiling --unlock-targets`
+  (with `--unlock-persons`, `--unlock-roles`, `--unlock-max-minutes`, `--unlock-basic`) writes them. Conformance: the
+  `ceilings` family gains the member's form.
+- Edge protocol 1.7: the adapter ability `names_person` (the edge's adapter names the person an account is for in the
+  bastion account's description). The desk lists it as known instead of keeping it apart as an unknown token.
+- Edge protocol 1.7: the bundle carries the policy's phoned-unlock limits, `unlock_limits {max_minutes, per_hour}`
+  (edge.rego's `unlock_max_minutes` and `unlock_per_hour`), so a node's own limits follow the policy. A verifier
+  refuses the member malformed or null. Conformance: bundle cases with and without valid limits.
+- Edge protocol 1.7: after a phoned unlock the node shows a 6-character receipt (HMAC under the unlock secret over the
+  unlock's fields and the code) that the person reads back to the approver who read the code, who notes it at
+  `POST /edges/{edge_id}/unlock-receipt`. The checking signer recomputes the receipt and answers only whether it
+  matches, three attempts per code; nothing that could give the receipt back is kept or shown. The edge's report
+  gains the optional `unlocks` member: each grant made from a code, matched by the desk to the code read (by node and
+  nonce; a node reports only its own grants), its use and end noted; a grant no code was read for, or one that
+  differs, is an incident. Each nonce reads one code. Conformance: `unlock_receipt`.
+- An edge enrolment or key rotation that waits for the security officer says why in its own words; before, one
+  catch-all rule gave it a root delegation's reason.
+- "Who can add the next key" names nobody when all a change still needs is its proposer's own signature; the page
+  says that the proposer signs next. It never names a person the change is about (the member, the delegate, the
+  named approver, the key's owner, the visit lease's holder).
+- A high-availability edge's second node and the site key can be set through the desk's own changes: `enrol_edge`
+  and `rotate_edge` take `node2 {enrolment_key, unlock_key?, tpm?}`, `site_key` and its pin (`kc-edge-site-pin-v1`,
+  cosigned by the site key and the officer; `edge_cli site-pin`). Before, only a signed-YAML store could set them, so
+  on a change-log desk a spare could not pull a bundle and a break-glass promotion was refused. A rotation adds or
+  replaces the spare and sets or rotates the site key without re-enrolling the edge. No node or site key an edge has
+  ever held serves another edge, a retired key never comes back, and a rotation older than one applied is refused.
+  The approval page shows a rotation against the edge as it stands (a spare removed, the site key kept or replaced).
+
 ## 0.29.1 (2026-11-29)
 - A phoned unlock is bound only to one of the person's enrolled FIDO hardware keys (`sk-ssh-ed25519` or
   `sk-ecdsa-sha2-nistp256`), for a target they hold a lease for at that edge: the desk and the checking signer both

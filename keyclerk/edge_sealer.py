@@ -545,7 +545,9 @@ class EdgeSealer:
             out = E.build_bundle(edge_id, serial, now, settings["horizons"], got["leases"], got["visits"],
                                  got["revoked"], sealed_ceiling if ceiling else None, policy, self.key,
                                  governed_roles=[t["role"] for t in cur["targets"]], records_head=self._head(),
-                                 dropped=got["dropped"] + [{"lease_id": None, "why": [w]} for w in why])
+                                 dropped=got["dropped"] + [{"lease_id": None, "why": [w]} for w in why],
+                                 unlock_limits={"max_minutes": int(settings["unlock_max_minutes"]),     # 1.7
+                                                "per_hour": int(settings["unlock_per_hour"])})
             self._write("serials.json", {**self._serials(), edge_id: serial})
             return {"bundle": out, "serial": serial, "leases": got["leases"], "visits": got["visits"],
                     "dropped": got["dropped"], "first_seen": seen, "why": why}
@@ -864,6 +866,18 @@ def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
         errs = edge_records.unlock_binding_errors(doc, e, person, f["target"], f["key_fingerprint"], now, settings["horizons"])
         if errs:                                         # the binding (0.29.1): the signer's own records decide, as the desk's
             raise EdgeRefused(errs[0])
+        sealed = self._read("ceiling-" + _safe(edge_id) + ".json") or None
+        ceiling = None
+        if sealed:
+            cerrs, ceiling = E.check_ceiling(edge_id, e["officer_key"], sealed,
+                                             floor=int(self._read("ceilings.json").get(edge_id, 0)))
+            if cerrs:
+                raise EdgeRefused(f"the held ceiling is refused: {cerrs[0]}")
+        if isinstance(f["minutes"], int) and not isinstance(f["minutes"], bool):
+            errs = edge_records.unlock_ceiling_errors(doc, e, ceiling, person, f["target"], f["minutes"],
+                                                      self._read("attested.json").get(edge_id, "basic"), now, settings["horizons"])
+            if errs:                                     # edge protocol 1.7: the signer's held ceiling decides, as the desk's
+                raise EdgeRefused(errs[0])
         if f.get("reason") is not None and (not isinstance(f["reason"], str) or len(f["reason"]) > 300):
             raise EdgeRefused("reason: text of at most 300 characters")
         m = f["minutes"]
@@ -872,6 +886,10 @@ def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
         for k in ("key_fingerprint", "nonce"):
             if not isinstance(f[k], str) or not 0 < len(f[k]) <= (120 if k == "key_fingerprint" else 64):
                 raise EdgeRefused(f"{k}: text")
+        nonces = self._read("unlock-nonces.json")       # 0.30 review A8: one code per nonce, in the signer's own records
+        if f["nonce"] in nonces.get(edge_id, []) or any(x.get("edge") == edge_id and x.get("nonce") == f["nonce"]
+                                                         for x in doc.get("edge_unlocks", [])):
+            raise EdgeRefused("a code was read for this nonce already: the node shows a new nonce for a new code")
         counts = self._read("unlocks.json")
         if self.record is not None:                      # D3: every node counts the same unlocks, from the log
             recent = [x["at"] for x in doc.get("edge_unlocks", []) if x["edge"] == edge_id
@@ -901,8 +919,9 @@ def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
             used[sha] = E._iso(now)
         own = self.unlock_private
         try:
-            code = E.unlock_code(E.unlock_secret(own, E.unlock_public(own), nodes[node], edge_id, node),
-                                 edge_id, node, person, f["key_fingerprint"], f["target"], f["nonce"], m)
+            secret = E.unlock_secret(own, E.unlock_public(own), nodes[node], edge_id, node)
+            code = E.unlock_code(secret, edge_id, node, person, f["key_fingerprint"], f["target"], f["nonce"], m)
+            receipt = E.unlock_receipt(secret, edge_id, node, person, f["key_fingerprint"], f["target"], f["nonce"], m, code)
         except ValueError as x:
             raise EdgeRefused(f"unlock: {x}") from None
         if verify is not None:
@@ -916,7 +935,59 @@ def _unlock(self, edge_id: str, f: dict, verify=None) -> dict:
                 "nonce": f["nonce"], **({"reason": f["reason"]} if f.get("reason") else {})}}], "edge_unlock")
         else:
             self._write("unlocks.json", {**counts, edge_id: recent + [E._iso(now)]})
+        del receipt                                     # 1.7: checked here on request (unlock_receipt), never kept or sent
+        kept = (nonces.get(edge_id, []) + [f["nonce"]])[-2000:]
+        self._write("unlock-nonces.json", {**nonces, edge_id: kept})
         return {"code": code, "node": node, "minutes": m}
+
+
+RECEIPT_CHECKS = 3                                       # 1.7: read-back attempts per code, then the code's receipt is locked
+
+
+def _unlock_receipt(self, edge_id: str, f: dict) -> dict:
+    """Edge protocol 1.7 (0.30 review 1, 2): whether a receipt is the one a node shows for a code read here. The signer
+    recomputes the code and its receipt from the unlock's fields with its own unlock key; nothing reversible is kept or
+    shown anywhere. At most RECEIPT_CHECKS attempts per (edge, node, nonce), counted here, so not even a taken-over desk
+    can guess a receipt; a match is final."""
+    import hmac
+    from keyclerk import edge as E
+    from keyclerk import edge_records
+    need = {"node", "person", "key_fingerprint", "target", "nonce", "minutes", "receipt"}
+    if set(f) != need:
+        raise EdgeRefused(f"a receipt check is {sorted(need)}")
+    with self.lock:
+        now = self.clock()
+        doc = self._records()
+        e = edge_records.current(doc, self._edge(doc, edge_id, now), now)
+        nodes = {E.key_id(e["enrolment_key"]): e.get("unlock_key")}
+        if e.get("node2"):
+            nodes[E.key_id(e["node2"]["enrolment_key"])] = e["node2"].get("unlock_key")
+        if f["node"] not in nodes or not nodes[f["node"]]:
+            raise EdgeRefused("not a node of this edge with an unlock key")
+        key = f"{edge_id}|{f['node']}|{f['nonce']}"
+        checks = self._read("receipt-checks.json")
+        state = checks.get(key) or {"tries": 0, "matched": False}
+        if state["matched"]:
+            return {"matched": True, "tries": state["tries"]}
+        if state["tries"] >= RECEIPT_CHECKS:
+            return {"matched": False, "tries": state["tries"], "locked": True}
+        own = self.unlock_private
+        try:
+            secret = E.unlock_secret(own, E.unlock_public(own), nodes[f["node"]], edge_id, f["node"])
+            code = E.unlock_code(secret, edge_id, f["node"], f["person"], f["key_fingerprint"], f["target"], f["nonce"],
+                                 f["minutes"])
+            want = E.unlock_receipt(secret, edge_id, f["node"], f["person"], f["key_fingerprint"], f["target"], f["nonce"],
+                                    f["minutes"], code)
+        except (ValueError, TypeError) as x:
+            raise EdgeRefused(f"unlock: {x}") from None
+        got = str(f["receipt"]).strip().upper()
+        ok = hmac.compare_digest(got.encode(), want.encode())
+        state = {"tries": state["tries"] + 1, "matched": ok}
+        checks[key] = state
+        if len(checks) > 5000:                          # the newest codes matter
+            checks = dict(list(checks.items())[-5000:])
+        self._write("receipt-checks.json", checks)
+        return {"matched": ok, "tries": state["tries"], **({"locked": True} if not ok and state["tries"] >= RECEIPT_CHECKS else {})}
 
 
 def _safe(edge_id: str) -> str:
@@ -934,3 +1005,4 @@ def _nonce(fields: dict) -> str:
 
 
 EdgeSealer.unlock = _unlock
+EdgeSealer.unlock_receipt = _unlock_receipt

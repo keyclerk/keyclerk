@@ -20,6 +20,10 @@ the officer and each node of the edge cosign one statement. `show` prints what a
             [--max-lease-hours H (24)] [--max-offline-hours H] [--profile assured|basic] [--ports P ...]
                                        a ceiling document for the officer to seal
     seal FILE --key KEY                the officer seals a ceiling document (kc-edge-ceiling-v2); what it says on stderr
+    enrol-change STATEMENT --profile assured|basic --target TARGET:ROLE:ENTITLEMENT[:HOURS] ...
+                 [--custodians A ...] [--unlock-approvers A ...] [--site-key HEX] [--tpm FILE] [--node2-tpm FILE]
+                                       the enrol_edge change (rotate_edge for a rotation statement) to paste on the
+                                       Edges page, its keys and nodes taken from the cosigned statement
     show FILE                          what a sealed or multi-signed object says, and whose signatures verify
     request --key KEY --edge E --method M --path P [--body FILE]
                                        the KeyClerk-Edge header for one request
@@ -76,6 +80,56 @@ def _http(desk: str, method: str, path: str, edge: str, key, body: bytes = b"", 
                                  headers={"KeyClerk-Edge": header, "Host": host, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read())
+
+
+def enrol_change(statement: dict, a) -> dict:
+    """U-23: the change the Edges page asks for, from the statement the officer and every node cosigned: enrol_edge for
+    an enrolment statement, rotate_edge for a rotation one. Keys and nodes come from the statement itself, so what is
+    proposed is what was signed; refused unless every signer the statement names has signed it."""
+    content = E.opened(statement)
+    if content.get("format") != E.OFFICER_FORMAT:
+        raise ValueError(f"not a {E.OFFICER_FORMAT} statement")
+    good = E.multi_signers(statement)
+    missing = [k for k in E.statement_signers(content) if k not in good]
+    if missing:
+        raise ValueError("the statement is not signed by " + ", ".join(E.key_id(k) for k in missing)
+                         + ": cosign it with each node's key and the officer's first")
+    nodes = content["nodes"]
+    body = {"edge_id": content["edge"], "officer": content["officer"], "officer_key": content["officer_key"],
+            "enrolment_key": nodes[0]["enrolment_key"], "statement": statement}
+    if nodes[0].get("unlock_key"):
+        body["unlock_key"] = nodes[0]["unlock_key"]
+    if len(nodes) > 1:
+        body["node2"] = {"enrolment_key": nodes[1]["enrolment_key"],
+                         **({"unlock_key": nodes[1]["unlock_key"]} if nodes[1].get("unlock_key") else {}),
+                         **({"tpm": json.loads(Path(a.node2_tpm).read_text(encoding="utf-8"))} if a.node2_tpm else {})}
+    elif a.node2_tpm:
+        raise ValueError("--node2-tpm: the statement states one node")
+    if a.site_key:
+        if not a.site_pin:
+            raise ValueError("--site-key needs --site-pin: the pin the site key and the officer cosigned")
+        body["site_key"] = a.site_key.lower()
+        body["site_pin"] = json.loads(Path(a.site_pin).read_text(encoding="utf-8"))
+    if a.reason:
+        body["reason"] = a.reason
+    if content["purpose"] == "rotation":
+        return {"action": "rotate_edge", **body}
+    if not a.profile or not a.target:
+        raise ValueError("an enrolment needs --profile and at least one --target TARGET:ROLE:ENTITLEMENT[:HOURS]")
+    targets = []
+    for t in a.target:
+        parts = t.split(":")
+        if len(parts) not in (3, 4) or not all(parts):
+            raise ValueError(f"--target {t}: TARGET:ROLE:ENTITLEMENT[:HOURS]")
+        targets.append({"target": parts[0], "role": parts[1], "entitlement": parts[2],
+                        **({"max_session_hours": int(parts[3])} if len(parts) == 4 else {})})
+    body.update(action="enrol_edge", profile=a.profile, targets=targets)
+    for k, v in (("custodians", a.custodians), ("unlock_approvers", a.unlock_approvers), ("name", a.name)):
+        if v:
+            body[k] = v
+    if a.tpm:
+        body["tpm"] = json.loads(Path(a.tpm).read_text(encoding="utf-8"))
+    return dict(sorted(body.items()))
 
 
 def _show(obj: dict) -> dict:
@@ -148,6 +202,22 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("seal")
     s.add_argument("file")
     s.add_argument("--key", required=True)
+    s = sub.add_parser("enrol-change", help="U-23: the enrol_edge (or rotate_edge) change, from the cosigned statement")
+    s.add_argument("statement", help="the statement the officer and every node cosigned")
+    s.add_argument("--target", action="append", default=[], metavar="TARGET:ROLE:ENTITLEMENT[:HOURS]")
+    s.add_argument("--profile", choices=("assured", "basic"))
+    s.add_argument("--custodians", nargs="*", default=[])
+    s.add_argument("--unlock-approvers", nargs="*", default=[])
+    s.add_argument("--site-key", help="the site key's public key, hex (decision 0027)")
+    s.add_argument("--site-pin", help="the site key's pin (site-pin, cosigned by the site key and the officer)")
+    s.add_argument("--tpm", help="node 1's TPM record as pinned on site (JSON)")
+    s.add_argument("--node2-tpm", help="node 2's TPM record (JSON)")
+    s.add_argument("--name")
+    s.add_argument("--reason")
+    s = sub.add_parser("site-pin", help="1.7: the statement the site key and the officer cosign to set the site key")
+    s.add_argument("--edge", required=True)
+    s.add_argument("--site-key", required=True)
+    s.add_argument("--officer-key", required=True)
     s = sub.add_parser("show")
     s.add_argument("file")
     s = sub.add_parser("quote-nonce", help="what a pull's quote is over (decision 0016), hex")
@@ -167,6 +237,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--profile", default="basic", choices=("assured", "basic"))
     s.add_argument("--remote-reach", default="off", choices=("off", "tunnel", "netbird"))
     s.add_argument("--ports", nargs="*", type=int, default=[22])
+    s.add_argument("--unlock-targets", nargs="*", default=None,
+                   help="edge protocol 1.7: allow phoned unlock for these targets (none: the edge takes no phoned unlock)")
+    s.add_argument("--unlock-persons", nargs="*", default=[])
+    s.add_argument("--unlock-roles", nargs="*", default=[])
+    s.add_argument("--unlock-max-minutes", type=int, default=30)
+    s.add_argument("--unlock-basic", action="store_true", help="let a basic edge take phoned unlocks too")
     s = sub.add_parser("request")
     for k in ("--key", "--edge", "--method", "--path"):
         s.add_argument(k, required=True)
@@ -218,7 +294,8 @@ def main(argv: list[str] | None = None) -> int:
         fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as h:
             h.write(scalar)
-        _out({"unlock_key": E.unlock_public(E.unlock_private(scalar)), "format": E.UNLOCK_CONTEXT, "file": a.out})
+        pub = E.unlock_public(E.unlock_private(scalar))
+        _out({"unlock_key": pub, "unlock_key_id": E.unlock_key_id(pub), "format": E.UNLOCK_CONTEXT, "file": a.out})
     elif a.cmd == "statement":
         if not a.account and ":" not in a.officer:      # issue 50: an account name, refused before anyone signs
             print(f"--officer {a.officer!r} has no anchor scheme: it looks like an account name. The statement must name "
@@ -238,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         from keyclerk import edge_relay as ER
         obj = json.loads(Path(a.file).read_text(encoding="utf-8"))
         doc = E._parse(E._raw(obj["bytes"])) if "bytes" in obj else obj
-        fmt = doc.get("format") if doc.get("format") in (ER.RELAY_FORMAT, ER.SITE_FORMAT) else E.OFFICER_FORMAT
+        fmt = doc.get("format") if doc.get("format") in (ER.RELAY_FORMAT, ER.SITE_FORMAT, ER.SITE_FORMAT_V2, ER.SITE_PIN_FORMAT) else E.OFFICER_FORMAT
         signed = E.cosign(_key(a.key), obj, fmt)
         print(json.dumps(_show(signed), indent=1, sort_keys=True), file=sys.stderr)
         _out(signed)
@@ -246,6 +323,16 @@ def main(argv: list[str] | None = None) -> int:
         signed = E.seal_ceiling(_key(a.key), json.loads(Path(a.file).read_text(encoding="utf-8")))
         print(json.dumps(_show(signed), indent=1, sort_keys=True), file=sys.stderr)
         _out(signed)
+    elif a.cmd == "enrol-change":
+        try:
+            change = enrol_change(json.loads(Path(a.statement).read_text(encoding="utf-8")), a)
+        except ValueError as x:
+            print(f"enrol-change: {x}", file=sys.stderr)
+            return 2
+        _out(change)
+    elif a.cmd == "site-pin":
+        from keyclerk import edge_relay as ER
+        _out(ER.site_pin_statement(a.edge, a.site_key.lower(), a.officer_key.lower(), datetime.now(timezone.utc)))
     elif a.cmd == "show":
         _out(_show(json.loads(Path(a.file).read_text(encoding="utf-8"))))
     elif a.cmd == "quote-nonce":
@@ -273,7 +360,9 @@ def main(argv: list[str] | None = None) -> int:
         _out({"format": E.CEILING_FORMAT, "edge": a.edge, "serial": a.serial, "persons": a.persons, "roles": a.roles,
               "targets": a.targets, "classes": a.classes, "max_lease_hours": a.max_lease_hours,
               "max_offline_hours": a.max_offline_hours, "profile": a.profile, "remote_reach": a.remote_reach,
-              "ports": a.ports, "signed_at": datetime.now(timezone.utc).strftime(E.ISO)})
+              "ports": a.ports, "signed_at": datetime.now(timezone.utc).strftime(E.ISO),
+              **({"unlock": {"persons": a.unlock_persons, "roles": a.unlock_roles, "targets": a.unlock_targets,
+                             "max_minutes": a.unlock_max_minutes, "basic": a.unlock_basic}} if a.unlock_targets else {})})
     elif a.cmd == "request":
         body = Path(a.body).read_bytes() if a.body else b""
         _out(E.sign_request(_key(a.key), a.edge, a.method, a.path, body))

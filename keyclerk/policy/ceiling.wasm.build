@@ -1,6 +1,6 @@
 {
  "entrypoint": "keyclerk/ceiling/decision",
- "source_sha256": "ac75797d4c3a2bdfdd0345054cc1ca40fe3e6c93d5cca2187461917390650428",
- "wasm_sha256": "8db9a04fe3e2e886de8d6af2fcc8cb52163860b4480ed7ff85efde29c1876d1c",
- "opa": "1.21.0"
+ "source_sha256": "8b802cc256e1824a489a9fe6ba6086fe02ceff5b8bb1da9ff011d85dd718694f",
+ "wasm_sha256": "b58e4159fb87bfcff839d7734cc03bdbf3d564f8e3b1c8a59f58d00c6afc9b10",
+ "opa": "1.23.0"
 }

@@ -209,7 +209,8 @@ agent is down. `product` and `version` are text of at most 64 characters. `capab
 | `second_key` | asks for a second key or factor at session start, at the bastion (an identity provider's own factor is not declared) |
 
 `adapter` lists what the edge's adapter does beyond the profile below: `reads_hardening` (it reads and restores the
-bastion's hardening, and reports each weakness as `drift`). The desk keeps tokens it does not know apart and never
+bastion's hardening, and reports each weakness as `drift`); `names_person` (version 1.7: it names the person an
+account is for in the bastion account's description, so an administrator at the bastion sees whose account it is). The desk keeps tokens it does not know apart and never
 refuses them, so a newer agent works with an older desk. A report without `bastion` means unknown, never a bastion
 without capabilities.
 

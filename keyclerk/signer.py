@@ -513,6 +513,21 @@ class Signer:
                      "person": f.get("person"), "target": f.get("target"), "minutes": f.get("minutes")})
         return out
 
+    def unlock_receipt(self, req: dict) -> dict:
+        """Edge protocol 1.7: whether a receipt read back or reported is the one the node shows for a code read here;
+        recomputed from the unlock's fields, limited per code (edge_sealer.RECEIPT_CHECKS)."""
+        from keyclerk.edge_sealer import EdgeRefused
+        if self.broken or self.frozen():
+            raise SignerRefused(self.broken or self.frozen())
+        try:
+            out = self.edges().unlock_receipt(req.get("edge_id"), req.get("fields") or {})
+        except EdgeRefused as e:
+            raise SignerRefused(str(e)) from None
+        f = req.get("fields") or {}
+        self._audit({"op": "unlock_receipt", "edge": req.get("edge_id"), "node": f.get("node"), "nonce": f.get("nonce"),
+                     "matched": out.get("matched")})
+        return out
+
     def identity_map(self, req: dict) -> dict:
         """The reconciler's sealed identity map, passed on by the desk when it changes; checked and kept here."""
         from keyclerk.edge_sealer import EdgeRefused
@@ -1869,7 +1884,7 @@ def _entry_shape(entry) -> None:
 # count as whom, so only the reconciler, which reads the broker, records one; the desk's credential cannot.
 READ_OPS = frozenset({"ping", "public_key", "head", "links", "anchors", "checkpoint"})
 ROLE_OPS = {"desk": READ_OPS | {"sign_line", "commit", "migrate", "propose", "start", "tokens", "seal_bundle",
-                                 "bundle_public", "seal_edge", "identity_map", "unlock"},
+                                 "bundle_public", "seal_edge", "identity_map", "unlock", "unlock_receipt"},
             "reconciler": READ_OPS | {"link_subject"}}
 
 
@@ -1930,6 +1945,8 @@ def _handler(signer: Signer, token: str | None, role: str = "desk"):
                     out = signer.identity_map(req)
                 elif op == "unlock":                             # 0021 point 1: the unlock key lives here too
                     out = signer.unlock(req)
+                elif op == "unlock_receipt":                     # edge protocol 1.7: a receipt checked, never kept
+                    out = signer.unlock_receipt(req)
                 elif op == "link_subject":                       # the reconciler, phase 2 (decision 0028)
                     out = signer.link_subject(req.get("anchor"), req.get("sub"))
                 else:
@@ -2061,6 +2078,9 @@ class SignerClient:
 
     def unlock(self, req: dict) -> dict:
         return self._call({"op": "unlock", **{k: v for k, v in req.items() if k != "op"}})
+
+    def unlock_receipt(self, req: dict) -> dict:
+        return self._call({"op": "unlock_receipt", **{k: v for k, v in req.items() if k != "op"}})
 
     def head(self) -> dict:
         return self._call({"op": "head"})

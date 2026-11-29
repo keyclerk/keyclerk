@@ -348,7 +348,10 @@ async function viewDesk() {
         h("div", { class: "row" }, h("code", {}, e.entitlement),
           h("span", { class: "right small muted" }, "through", h("span", { class: "inline-list" }, e.via.map(groupLink))))))
         : empty("No rights come to you through groups."))),
-    ME.delegations.length ? section("Delegations you hold (" + ME.delegations.length + ")", delegationList(ME.delegations)) : null);
+    ME.delegations.length ? section("Delegations you hold (" + ME.delegations.length + ")", delegationList(ME.delegations)) : null,
+    // U-22: your own anchor, which an edge officer names in edge_cli statement; People is the root's page
+    ME.anchor ? section("Your anchor", h("p", { class: "small" }, "How the records name you. An edge officer gives it to ",
+      h("code", {}, "edge_cli statement --officer"), ". ", h("code", {}, ME.anchor), " ", copyButton(ME.anchor))) : null);
 }
 
 // --- delegations ------------------------------------------------------------------------------------------------
@@ -742,8 +745,12 @@ async function viewChange(cid) {
       : empty("The desk could not describe it record by record.")),
     section("Why it waits", h("ul", {}, (c.needs && c.needs.length ? c.needs : c.reasons.map(plain)).map(n => h("li", {}, n)))),
     section("Keys", h("p", {}, c.approvals.length ? ["Given by ", (c.approval_names || []).map((n, i) => [i ? ", " : "", n || c.approvals[i]]), "."]
-      : "No key given yet."), c.waiting_for && c.waiting_for.length ? h("div", { class: "who" }, h("span", { class: "muted small" },
-      "Who can add the next key: "), people(c.waiting_for, 8)) : null),
+      : "No key given yet."),
+      // U-21: when only the proposer's signature is missing, that is the next step, not another person's key
+      c.reasons.length === 1 && /^your own signature/.test(c.reasons[0])
+        ? h("p", {}, "Next: ", who(c.actor, c.actor_name), " signs their own change at the broker.")
+        : c.waiting_for && c.waiting_for.length ? h("div", { class: "who" }, h("span", { class: "muted small" },
+          "Who can add the next key: "), people(c.waiting_for, 8)) : null),
     signBox, approveBox);
 }
 
@@ -1036,7 +1043,7 @@ function unlockForm(e) {
 }
 
 function preparedForm() {
-  const txt = h("textarea", { rows: 6, placeholder: '{"action": "enrol_edge", ...} or {"action": "rotate_edge", ...}, prepared with python -m keyclerk.edge_cli' });
+  const txt = h("textarea", { rows: 6, placeholder: '{"action": "enrol_edge", ...} or {"action": "rotate_edge", ...}, written by python -m keyclerk.edge_cli enrol-change STATEMENT' });
   return h("div", { class: "card panel" }, h("p", { class: "muted small" }, "Enrolling and rotating need the edge's and the officer's signatures, "
     + "so they are prepared with the command-line tool (docs/keyclerk-edge-interface.md) and pasted here."),
   reviewed([field("Prepared change", txt, null, true)], () => {

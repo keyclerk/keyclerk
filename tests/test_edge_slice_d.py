@@ -68,8 +68,9 @@ def test_a_phoned_unlock_is_read_by_a_second_person_and_the_edge_computes_the_sa
                                 "unlock_key": UNLOCK_PUB, "unlock_approvers": [GINA, FINN],
                                 "targets": [{"target": "plc-ssh", "role": "operator", "entitlement": "admin-console"}]})
     assert desk.approve(W(INGRID), r["change_id"])["outcome"] == "applied"
-    from test_edge_two_node_end_unlock import FP, hardware_key
+    from test_edge_two_node_end_unlock import FP, allow_unlock, hardware_key
     hardware_key(desk)                                 # the binding (0.29.1): a code binds only the person's own key
+    allow_unlock(desk, eid)                            # edge protocol 1.7: the officer's ceiling allows it
     with_proofs(desk, monkeypatch)                    # after the enrolments, which this test approves without proofs
     body = {"person": ANN, "target": "plc-ssh", "key_fingerprint": FP, "nonce": "n-1", "minutes": 30}
     assert call(base, "POST", f"/edges/{eid}/unlock", body, cookie="ann", csrf="c-ann", signed=False)[0] == 403   # not an approver
@@ -85,13 +86,13 @@ def test_a_phoned_unlock_is_read_by_a_second_person_and_the_edge_computes_the_sa
                                eid, "0" * 16, ANN, FP, "plc-ssh", "n-1", 30)
     assert other_node != edge_side                                                   # bound to the node (two per edge in the HA profile)
     with pytest.raises(Refusal):
-        unlock(desk, GINA, eid, {**body, "key_fingerprint": "SHA256:a|b"})           # no field can shift into another
-    with pytest.raises(Refusal):
-        unlock(desk, GINA, eid, {**body, "person": GINA})                            # never yourself
-    for _ in range(2):
-        unlock(desk, FINN, eid, body)
-    with pytest.raises(Refusal):
-        unlock(desk, FINN, eid, body)                                                # 3 an hour
+        unlock(desk, GINA, eid, {**body, "key_fingerprint": "SHA256:a|b", "nonce": "n-a"})   # no field can shift into another
+    with pytest.raises(Refusal, match="never unlocks themselves"):
+        unlock(desk, GINA, eid, {**body, "person": GINA, "nonce": "n-b"})                    # never yourself
+    for n in ("n-2", "n-3"):                                                         # each code its own nonce (1.7)
+        unlock(desk, FINN, eid, {**body, "nonce": n})
+    with pytest.raises(Refusal, match="an hour"):
+        unlock(desk, FINN, eid, {**body, "nonce": "n-4"})                            # 3 an hour
     assert any(i["kind"] == "phoned_unlock" for i in desk.edge_store.incidents(eid))
 
 

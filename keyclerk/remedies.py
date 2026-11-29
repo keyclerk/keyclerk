@@ -34,8 +34,19 @@ ENGINE = [
     (r"appointing a named approver needs the security officer's key",
      "A named approver is appointed by the root with the security officer's agreement.",
      "Ask the security officer to approve it under Approvals.", "approvers"),
-    (r"needs the security officer's key",
+    (r"enrolling an edge needs the security officer's key",     # U-20: an enrolment's own reason, not a delegation's
+     "An edge is enrolled by the root with the security officer's agreement: the security officer checks the edge, its "
+     "officer, its keys and its targets, record by record, before the edge is trusted.",
+     "Ask the security officer to check it and approve it under Approvals.", "approvers"),
+    (r"rotating an edge's keys needs the security officer's key",
+     "New keys for an edge (its nodes, its officer or its site key) need the security officer's agreement, as its "
+     "enrolment did.",
+     "Ask the security officer to check the new keys and approve it under Approvals.", "approvers"),
+    (r"root delegation needs the security officer's key",
      "Elevated or privileged delegations made by the root need the security officer's agreement.",
+     "Ask the security officer to approve it under Approvals.", "approvers"),
+    (r"needs the security officer's key",
+     "This change needs the security officer's agreement.",
      "Ask the security officer to approve it under Approvals.", "approvers"),
     (r"including (\S+) needs the members power over \S+ too",
      "Nesting {0} brings its members into the group, so whoever manages {0} must agree.",

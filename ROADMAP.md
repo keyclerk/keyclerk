@@ -4,6 +4,10 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
+- 0.30.0: phoned unlock on the wire (edge protocol 1.7): only where the officer's sealed ceiling allows it, a receipt
+  the person reads back, the edge's report of each grant and the policy's unlock limits in the bundle; the approval
+  page describes edge enrolments and rotations record by record; a high-availability edge's spare and site key (with
+  its pin) through the desk's changes; clearer desk pages for edge officers and `edge_cli enrol-change`.
 - 0.29.1: a security fix: a phoned unlock binds only one of the person's enrolled FIDO hardware keys, for a target
   they hold a lease for at that edge; the conformance families `ssh_fingerprint` and `unlock_binding`.
 - 0.29.0: trust: every granting key in the checking signer with a sealed identity map; the records key rotated
@@ -19,13 +23,14 @@ direction. It changes in the pull request that adds or moves an issue. Versions 
 - 0.25.0: the signed change log on SQLite as the source of truth (decision 0022).
 - 0.24.0: flattened groups per revision, a timeline per person, health, readiness and Prometheus metrics.
 - 0.23.0 and earlier: one signing mode, policy modules by hash, the checking signer, offline edges.
-- Edge protocol 1.0 to 1.6 (github.com/keyclerk/edge-protocol).
+- Edge protocol 1.0 to 1.7 (github.com/keyclerk/edge-protocol).
 
-## Next: 0.30.0, people and wallets
+## Next: 0.31.0, people
 1. #45 People, engagements and sponsors, identified or pseudonymous.
-2. #46 Receiving credentials from EU digital identity wallets, remotely and at the desk.
-3. #47 A proximity reader for wallets at the desk.
-4. #53 Rolling leases: a lease that fits the edge's ceiling instead of being left out of the bundle.
+2. #53 Rolling leases: a lease that fits the edge's ceiling instead of being left out of the bundle.
+
+Receiving credentials from EU digital identity wallets (#46) and a proximity reader at the desk (#47) wait until
+Belgium publishes its wallet.
 
 ## Later
 - 0.31.0: session constraints in the lease and external sign-in bindings; holder bounds and separation-of-duty
