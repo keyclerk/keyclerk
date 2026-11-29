@@ -9,6 +9,8 @@ tests/conformance/edge.json: an agent in any language runs the same cases and mu
                 the node's public key; both equal expected.code, or both refuse (expected.code null)
     module_bytes  verify_module(bytes, sha256): ok
     email       verify_email(sealed, pins, lease_id, nonce): ok, and sha256 of the address when ok (edge protocol 1.3)
+    ssh_fingerprint  the OpenSSH SHA256 fingerprint of a key line (KeyClerk 0.29.1)
+    unlock_binding   what a phoned unlock may be bound to: bound or a reason code (the phoned-unlock binding, 0.29.1)
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ import hashlib
 from keyclerk import edge as E
 
 FAMILIES = ("statements", "ceilings", "ended", "unlock", "module_bytes", "requests", "email", "ceiling_hours", "reports", "relays",
-            "trusted_time", "time", "ratchet", "start_time", "site")
+            "trusted_time", "time", "ratchet", "start_time", "site", "ssh_fingerprint", "unlock_binding")
 
 
 def verdict(family: str, c: dict) -> dict:
@@ -102,6 +104,12 @@ def verdict(family: str, c: dict) -> dict:
         return {"hours": E.ceiling_hours(E._ts(c["from"]), E._ts(c["until"]))}
     if family == "module_bytes":
         return {"ok": not E.verify_module(base64.b64decode(c["wasm"]), c["sha256"])}
+    if family == "ssh_fingerprint":
+        from keyclerk import edge_records
+        return {"fingerprint": edge_records.ssh_fingerprint(c["ssh_key"])}
+    if family == "unlock_binding":
+        from keyclerk import edge_records
+        return {"verdict": edge_records.binding_verdict(c["live_keys"], c["fingerprint"], c["holds_lease"])}
     raise ValueError(f"no conformance family {family}")
 
 

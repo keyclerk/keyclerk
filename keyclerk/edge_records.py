@@ -7,13 +7,17 @@ the security officer or a named approver. The edge's officer is never a core adm
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 from datetime import datetime
 
 from keyclerk import delegation as D
 
 HEX64 = re.compile(r"[0-9a-f]{64}")
-SSH_KEY = re.compile(r"(ssh-ed25519|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]{40,800}( [ -~]{0,80})?")
+SSH_KEY = re.compile(r"(ssh-ed25519|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) "
+                     r"[A-Za-z0-9+/=]{40,800}( [ -~]{0,80})?")
+FIDO_SSH = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")   # a hardware key that proves presence
 EDGE_KINDS = (("edges", "edge_id"), ("person_keys", "key_id"), ("edge_visit_leases", "lease_id"))
 
 
@@ -23,6 +27,65 @@ def _ts(v) -> datetime:
 
 def _ended(doc: dict, rid: str, at: datetime) -> bool:
     return bool(D._revs(doc, rid, at))
+
+
+FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")      # OpenSSH: SHA256: and the unpadded base64 of 32 bytes
+
+
+def ssh_fingerprint(ssh_key: str | None) -> str | None:
+    """The OpenSSH SHA256 fingerprint of a public key line ("ssh-ed25519 AAAA... comment"), as `ssh-keygen -l` shows
+    it: SHA256: and the unpadded base64 of the key blob's SHA-256. None for anything that is not a key line."""
+    parts = (ssh_key or "").split()
+    if len(parts) < 2:
+        return None
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+    except ValueError:
+        return None
+    return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+
+
+def unlock_binding_errors(doc: dict, e: dict, person: str, target: str, fingerprint, at: datetime,
+                      horizons: dict) -> list[str]:
+    """Why a phoned unlock may not be bound to this key for this person and target (the phoned-unlock binding, 0.29.1): the
+    fingerprint is one of the person's enrolled hardware keys (person_keys with an ssh_key, not ended), and the person
+    holds a lease for that target at this edge now. Before this, the fingerprint was free text: whoever talked an
+    approver into a code got their own key installed. Desk and checking signer both ask; the first reason is shown."""
+    from keyclerk import edge_grants
+    if D.person_rec(doc, person) is None:
+        return ["that person is not in the records"]
+    keys = [k["ssh_key"] for k in doc.get("person_keys", []) if D.same(doc, k["anchor"], person) and k.get("ssh_key")
+            and not _ended(doc, k["key_id"], at)]
+    leased = any(D.same(doc, x["person"], person) and x["target"] == target
+                 for x in edge_grants.leases(doc, e, at, horizons))
+    code = binding_verdict(keys, fingerprint, leased)
+    return [] if code == "bound" else [BINDING_REASONS[code].format(target=target)]
+
+
+BINDING_REASONS = {
+    "format": "key_fingerprint: the hardware key's OpenSSH fingerprint, SHA256: and 43 base64 characters",
+    "no_key": "that person has no enrolled hardware key with an SSH key: enrol one first (enrol_person_key)",
+    "not_enrolled": "the key fingerprint is not one of that person's enrolled hardware keys: a code is bound only to the "
+                    "person's own key",
+    "software_key": "that key is a software key: a phoned unlock binds only a FIDO hardware key (sk-ssh-ed25519 or "
+                    "sk-ecdsa-sha2-nistp256), which proves presence at the edge",
+    "no_lease": "that person holds no lease for {target} at this edge now: a code opens only what they may use"}
+
+
+def binding_verdict(live_keys: list[str], fingerprint, holds_lease: bool) -> str:
+    """The binding decision on its own (conformance family unlock_binding): "bound", or the first reason, in this
+    order: format, no_key, not_enrolled, software_key, no_lease. live_keys: the person's enrolled, not ended SSH key
+    lines; holds_lease: the person holds a lease for the target at this edge now."""
+    if not isinstance(fingerprint, str) or not FINGERPRINT.fullmatch(fingerprint):
+        return "format"
+    if not live_keys:
+        return "no_key"
+    match = [k for k in live_keys if ssh_fingerprint(k) == fingerprint]
+    if not match:
+        return "not_enrolled"
+    if not any(k.split()[0] in FIDO_SSH for k in match):
+        return "software_key"
+    return "bound" if holds_lease else "no_lease"
 
 
 def _second_key(doc: dict, approved_by: list, not_by: list, at: datetime) -> bool:
@@ -157,7 +220,7 @@ def person_key_errors(doc: dict, k: dict) -> list[str]:
     except ValueError as x:
         errs.append(f"{kid}: public_key: {x}")
     if k.get("ssh_key") and not SSH_KEY.fullmatch(k["ssh_key"]):
-        errs.append(f"{kid}: ssh_key is an ssh-ed25519 or sk-ssh-ed25519 public key line")
+        errs.append(f"{kid}: ssh_key is an ssh-ed25519, sk-ssh-ed25519 or sk-ecdsa-sha2-nistp256 public key line")
     return errs
 
 

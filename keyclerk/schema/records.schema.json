@@ -2300,6 +2300,18 @@
           "unlock_id"
         ],
         "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "the hardware key's OpenSSH SHA256 fingerprint the code is bound to (0.29.1)"
+          },
+          "nonce": {
+            "type": "string",
+            "description": "the edge's challenge nonce, to match the edge's grant to the code read (0.29.1)"
+          },
+          "reason": {
+            "type": "string",
+            "description": "why the approver read the code, when given (0.29.1)"
+          },
           "unlock_id": {
             "type": "string"
           },
