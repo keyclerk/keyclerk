@@ -66,6 +66,12 @@ contract an edge implements, has its own list: github.com/keyclerk/edge-protocol
   <https://yaml.org/spec/1.2.2/>
 - [RFC3339] G. Klyne, C. Newman, *Date and Time on the Internet: Timestamps*. <https://www.rfc-editor.org/rfc/rfc3339>
 - [RFC4648] S. Josefsson, *The Base16, Base32, and Base64 Data Encodings*. <https://www.rfc-editor.org/rfc/rfc4648>
+- [RFC4251] T. Ylonen, C. Lonvick, *The Secure Shell (SSH) Protocol Architecture*: the string encoding a public key
+  blob is read in (section 5). <https://www.rfc-editor.org/rfc/rfc4251>
+- [RFC8709] B. Harris, L. Velvindron, *Ed25519 and Ed448 Public Key Algorithms for the Secure Shell (SSH) Protocol*:
+  the ssh-ed25519 key format. <https://www.rfc-editor.org/rfc/rfc8709>
+- [OPENSSH-U2F] OpenSSH, *PROTOCOL.u2f*: the sk-ssh-ed25519 and sk-ecdsa-sha2-nistp256 key formats a phoned unlock
+  binds to. <https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.u2f>
 - [RFC9110] R. Fielding, M. Nottingham, J. Reschke, *HTTP Semantics*. <https://www.rfc-editor.org/rfc/rfc9110>
 - [RFC7239] A. Petersson, M. Nilsson, *Forwarded HTTP Extension*: the client address behind a listed proxy
   (`api.forwarded_header`). <https://www.rfc-editor.org/rfc/rfc7239>

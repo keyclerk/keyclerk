@@ -32,11 +32,64 @@ def _ended(doc: dict, rid: str, at: datetime) -> bool:
 FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")      # OpenSSH: SHA256: and the unpadded base64 of 32 bytes
 
 
+def _strings(blob: bytes) -> list[bytes] | None:
+    """An SSH wire blob as its length-prefixed strings (RFC 4251 section 5), or None when a length runs past the end."""
+    out, i = [], 0
+    while i < len(blob):
+        if i + 4 > len(blob):
+            return None
+        n = int.from_bytes(blob[i:i + 4], "big")
+        if i + 4 + n > len(blob):
+            return None
+        out.append(blob[i + 4:i + 4 + n])
+        i += 4 + n
+    return out
+
+
+def _ssh_application(app: bytes) -> bool:
+    """A FIDO key made for SSH: OpenSSH makes and uses sk keys only for an application starting "ssh:"; one made for a
+    web origin is a WebAuthn credential, not an SSH key."""
+    return app.startswith(b"ssh:") and len(app) <= 256
+
+
+def ssh_key_type(ssh_key: str | None) -> str | None:
+    """The type of a public key line, read from its blob, not from its label; None unless the blob parses as the type
+    the line names: ssh-ed25519 (RFC 8709: type, 32-byte key); sk-ssh-ed25519 (PROTOCOL.u2f: type, 32-byte key,
+    application); sk-ecdsa-sha2-nistp256 (type, "nistp256", a 65-byte uncompressed point on P-256, application);
+    the application starts "ssh:".
+    A software key relabelled as a hardware key, a truncated blob or trailing bytes is None."""
+    parts = (ssh_key or "").split()
+    if len(parts) < 2 or not SSH_KEY.fullmatch(" ".join(parts[:2])):
+        return None
+    try:
+        s = _strings(base64.b64decode(parts[1], validate=True))
+    except ValueError:
+        return None
+    if not s or s[0].decode("ascii", "replace") != parts[0]:
+        return None
+    kind = parts[0]
+    if kind == "ssh-ed25519":
+        return kind if len(s) == 2 and len(s[1]) == 32 else None
+    if kind == "sk-ssh-ed25519@openssh.com":
+        return kind if len(s) == 3 and len(s[1]) == 32 and _ssh_application(s[2]) else None
+    if kind == "sk-ecdsa-sha2-nistp256@openssh.com":
+        if len(s) != 4 or s[1] != b"nistp256" or len(s[2]) != 65 or s[2][0] != 4 or not _ssh_application(s[3]):
+            return None
+        from cryptography.hazmat.primitives.asymmetric import ec
+        try:
+            ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), s[2])     # on the curve
+        except ValueError:
+            return None
+        return kind
+    return None
+
+
 def ssh_fingerprint(ssh_key: str | None) -> str | None:
     """The OpenSSH SHA256 fingerprint of a public key line ("ssh-ed25519 AAAA... comment"), as `ssh-keygen -l` shows
-    it: SHA256: and the unpadded base64 of the key blob's SHA-256. None for anything that is not a key line."""
+    it: SHA256: and the unpadded base64 of the key blob's SHA-256. None unless the line is a key of the type it names
+    (ssh_key_type)."""
     parts = (ssh_key or "").split()
-    if len(parts) < 2:
+    if len(parts) < 2 or ssh_key_type(ssh_key) is None:
         return None
     try:
         blob = base64.b64decode(parts[1], validate=True)
@@ -83,7 +136,7 @@ def binding_verdict(live_keys: list[str], fingerprint, holds_lease: bool) -> str
     match = [k for k in live_keys if ssh_fingerprint(k) == fingerprint]
     if not match:
         return "not_enrolled"
-    if not any(k.split()[0] in FIDO_SSH for k in match):
+    if not any(ssh_key_type(k) in FIDO_SSH for k in match):    # the blob's type, never the label alone
         return "software_key"
     return "bound" if holds_lease else "no_lease"
 
@@ -219,8 +272,9 @@ def person_key_errors(doc: dict, k: dict) -> list[str]:
         relay.public_key(k["public_key"])
     except ValueError as x:
         errs.append(f"{kid}: public_key: {x}")
-    if k.get("ssh_key") and not SSH_KEY.fullmatch(k["ssh_key"]):
-        errs.append(f"{kid}: ssh_key is an ssh-ed25519, sk-ssh-ed25519 or sk-ecdsa-sha2-nistp256 public key line")
+    if k.get("ssh_key") and (not SSH_KEY.fullmatch(k["ssh_key"]) or ssh_key_type(k["ssh_key"]) is None):
+        errs.append(f"{kid}: ssh_key is an ssh-ed25519, sk-ssh-ed25519 or sk-ecdsa-sha2-nistp256 public key line whose "
+                    "key is of the type it names")
     return errs
 
 

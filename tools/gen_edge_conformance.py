@@ -167,23 +167,47 @@ def verifier_cases() -> dict:
                     "carried (edge protocol 1.6), an empty list when it has none", "cases": out}
 
 
+def ssh_line(kind: str, *fields: bytes, comment: str = "", blob_kind: str | None = None) -> str:
+    """A public key line built from its wire fields (RFC 4251 strings): the type, then the fields. blob_kind puts
+    another type inside the blob than the line names (a refusing case)."""
+    import base64
+    s = lambda b: len(b).to_bytes(4, "big") + b      # noqa: E731
+    blob = s((blob_kind or kind).encode()) + b"".join(s(f) for f in fields)
+    return " ".join(x for x in (kind, base64.b64encode(blob).decode(), comment) if x)
+
+
 def unlock_binding_cases() -> tuple[list, list]:
-    """the phoned-unlock binding, KeyClerk 0.29.1: the fingerprint of a key line, as the edge computes it from the key
-    the person presents, and what a phoned unlock may be bound to."""
+    """the phoned-unlock binding, KeyClerk 0.29.1: the type of a key line read from its blob (ssh-ed25519, RFC 8709;
+    sk-ssh-ed25519 and sk-ecdsa-sha2-nistp256, OpenSSH PROTOCOL.u2f, for an application starting "ssh:"), its
+    fingerprint as the edge computes it from the key the person presents, and what a phoned unlock may be bound to.
+    Fixed bytes and a fixed P-256 scalar; never use these keys for anything else."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     from keyclerk import edge_records as ER
-    sk = ("sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIKz7Jq4mWb5XoQnD2rT8vY1uL6eN3hF9pC0sA7"
-          "dG4kM2AAAABHNzaDo= ann@yubikey")
-    ecdsa = "sk-ecdsa-sha2-nistp256@openssh.com " + "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20" + "Q" * 69 + " ann@yubikey"
-    soft = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBk4bU2mPbJ6n0dO0eWq5d0q8v0k9s7rT1c2x3y4z5a6 ann@laptop"
-    other = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAI" + "B" * 71 + " eve@yubikey"   # 116 base64 characters: a whole key blob
+    ED, SK, EC = "ssh-ed25519", "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"
+    point = ec.derive_private_key(0x6b6579636c65726b2d636f6e666f726d616e63652d736b2d6563647361, ec.SECP256R1())         .public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    off_curve = b"" + bytes(range(1, 65))
+    sk = ssh_line(SK, bytes(range(32)), b"ssh:", comment="ann@yubikey 5 nano")
+    ecdsa = ssh_line(EC, b"nistp256", point, b"ssh:", comment="ann@yubikey bio")
+    soft = ssh_line(ED, bytes(range(100, 132)), comment="ann@laptop")
+    other = ssh_line(SK, bytes(range(200, 232)), b"ssh:", comment="eve@yubikey")
+    relabelled = ssh_line(SK, bytes(range(100, 132)), blob_kind=ED, comment="ann@laptop")   # soft's blob, an sk label
     fp = {n: ER.ssh_fingerprint(k) for n, k in (("sk", sk), ("ecdsa", ecdsa), ("soft", soft), ("other", other))}
-    prints = [{"name": n, "ssh_key": k} for n, k in (("sk-ssh-ed25519", sk), ("sk-ecdsa-sha2-nistp256", ecdsa),
-                                                     ("ssh-ed25519", soft), ("not a key line", "ssh-ed25519 !!!"))]
+    good = (("sk-ssh-ed25519", sk), ("sk-ecdsa-sha2-nistp256", ecdsa), ("ssh-ed25519", soft))
+    bad = (("not a key line", "ssh-ed25519 !!!"),
+           ("a software key labelled as a hardware key", relabelled),
+           ("an sk-ecdsa line whose blob is sk-ssh-ed25519", ssh_line(EC, bytes(range(32)), b"ssh:", blob_kind=SK)),
+           ("a truncated sk-ecdsa blob", ssh_line(EC, b"nistp256", point)),
+           ("an sk-ecdsa point off the curve", ssh_line(EC, b"nistp256", off_curve, b"ssh:")),
+           ("an sk key for a web origin", ssh_line(SK, bytes(range(32)), b"https://example")),
+           ("trailing bytes after the key", ssh_line(ED, bytes(range(32)), b"x")))
+    prints = [{"name": n, "ssh_key": k} for n, k in good + bad]
     rows = [("the person's own hardware key, with a lease", [sk], fp["sk"], True),
             ("an sk-ecdsa hardware key, with a lease", [soft, ecdsa], fp["ecdsa"], True),
             ("another person's key", [sk], fp["other"], True),
             ("no enrolled key", [], fp["sk"], True),
             ("a software key", [soft], fp["soft"], True),
+            ("a software key enrolled under a hardware key's label", [relabelled], fp["soft"], True),
             ("no lease for the target", [sk], fp["sk"], False),
             ("not a fingerprint", [sk], "SHA256:abc", True),
             ("an MD5 fingerprint", [sk], "MD5:aa:bb", True)]

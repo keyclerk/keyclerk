@@ -7,7 +7,9 @@ the decision records (docs/decisions) hold the reasoning.
 - A phoned unlock is bound only to one of the person's enrolled FIDO hardware keys (`sk-ssh-ed25519` or
   `sk-ecdsa-sha2-nistp256`), for a target they hold a lease for at that edge: the desk and the checking signer both
   refuse anything else with the reason. Before, the key fingerprint was free text, so whoever talked an approver into a
-  code could have their own key installed on the edge.
+  code could have their own key installed on the edge. A key's type is read from its blob (RFC 4251, RFC 8709, OpenSSH
+  PROTOCOL.u2f, an application starting `ssh:`), never from the line's label: a software key enrolled under a hardware
+  key's label, or any line whose key does not parse as its type, is neither enrolled nor bound.
 - The phoned-unlock record and incident keep the full key fingerprint and the edge's nonce, so the officer can match
   the edge's grant to the code read, and an approver may give a reason that is kept with it. `sk-ecdsa-sha2-nistp256`
   hardware keys can be enrolled.
