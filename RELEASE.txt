@@ -432,7 +432,7 @@ files:
   tests/test_ipv6_listen.py  sha256 234e8c75c2f4c46e051f38c922d73e1edbf29aa73892c9f6723bdc42e5bd389c
   tests/test_keycloak_child_groups.py  sha256 e3f05f6de06f55669ac17077a08a84b86fc91815b4b1c1a29c66975544e15b47
   tests/test_keys.py  sha256 4180e66c84451ab69ef83abc81b547888c27927988c30e959a33cbfff5b3b0f9
-  tests/test_leak_gate.py  sha256 31f0dd0bb59a8d345ca642f3ab08874300d8def07133af7f84751e0ca5d2fa15
+  tests/test_leak_gate.py  sha256 57502b33ad46d0e8890b6402a421656e291ed28331ed8440a9981216f8273daa
   tests/test_leases.py  sha256 f3d49b22ebeaa0f57d9382ad85002981c2faf9e1e5b27dad60294d91ea13328e
   tests/test_log_conformance.py  sha256 8ea4dd48738c633cae6cf8f876b4836095dc09326cfb5c6639cb434c5628368b
   tests/test_log_desk.py  sha256 ae02a3b97f985473b9813e8127e7cc3699974073e9905c39fbf7a7be72a9cc67
@@ -522,7 +522,7 @@ files:
   tools/interop/c2sp/go.sum  sha256 76135379e9ea1818b643c82f31fdc028bdaad163dfa18c45127554931dc90056
   tools/interop/c2sp/main.go  sha256 de8fbcd6d214d5d5d51343c298bf49c0fc62e7a0949818ab9d65e09f79054917
   tools/interop/c2sp/osv-scanner.toml  sha256 45d41a47be1fa57340b2686619560fba055a3bf4d27d3921ebaf1eed9c601ed7
-  tools/leak_gate.py  sha256 07d39367118d11fb529416948b6893a319f78b1125c4659aef8821b8335eafc5
+  tools/leak_gate.py  sha256 fd915b4995635b08c1d7128a9bcf1f75245732f6fe53ba48e6056bd5a9eefd1f
   tools/model_claim_lease.py  sha256 3e04e9778e8a17c6c97213c447fc6ca93aa0fe341c22afe9977d898d00e65e0e
   tools/model_signer_failover.py  sha256 080c4fdf8c7047bb798a8192976f9f7d2efb1017babbdc62c024e0b6187f5be0
   tools/public_text_check.py  sha256 21383f2559bfbceacde7e4ce9f611fe078b1f3124c86a907383a1bf5d2f28a06

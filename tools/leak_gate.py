@@ -43,7 +43,7 @@ RULES: list[tuple[str, re.Pattern]] = [
     ("private host or namespace", re.compile("|".join(re.escape(w[::-1]) for w in _PRIVATE)
                                              + r"|\b[\w-]+\.(?:internal|lan|local)\b", re.I)),
     ("local path", re.compile(r"\b[A-Z]:\\|/home/[\w.-]+/|/mnt/[a-z]/|\\" + "sresU"[::-1] + r"\\", re.I)),
-    # whole tokens only, and not an OpenSSH algorithm name (sk-ssh-ed25519@openssh.com is a key type, not a mailbox)
+    # whole tokens only, and not an OpenSSH algorithm name (sk-ssh-ed25519 at openssh.com is a key type, not a mailbox)
     ("e-mail address", re.compile(r"(?<![\w.+-])(?!(?:sk|ssh)-[\w.-]*@openssh\.com\b)[\w.+-]+@[\w-]+\.[\w.-]+")),
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("provider token", re.compile(r"\b(?:glpat-[\w-]{20,}|gh[pousr]_\w{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,})")),
