@@ -33,6 +33,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -648,20 +649,29 @@ def _finish_removals(state: State, target, at: datetime) -> None:
 
 def _retry_logouts(state: State, target, run: dict, at: datetime, lim: dict) -> None:
     try:
-        queue = state.logouts()
+        queue, forbidden = state.logouts(), 0
         for uid in list(queue):
             try:
                 target.logout(uid)
                 queue.pop(uid)
+            except urllib.error.HTTPError as e:   # stays queued; a refusal by the broker will not pass by itself
+                forbidden += e.code in (401, 403)
             except Exception:   # noqa: BLE001 - stays queued
                 pass
         state.save_logouts(queue)
+        if forbidden:   # found against a realm whose writer may not manage users: removed people kept their sessions
+            # its own field, alert and metric (keyclerk_reconcile_logout_refused), not "error": a realm that withholds
+            # the right would otherwise hold keyclerk_reconcile_failed at 1 for good and hide real failures behind it
+            run["logout_refused"] = forbidden
+            run["alert"] = (f"the broker refused to log out {forbidden} removed people (HTTP 403): they keep their "
+                            "sessions until these expire. Give the writer client the right to manage users, or set "
+                            "reconcile.logout_on_removal to false to accept that knowingly (decision 0003)")
     except OSError as e:
         run["error"] = run.get("error") or f"logout queue not kept: {type(e).__name__}"
         return
     oldest = min((guard.timestamp(t) for t in queue.values()), default=None)
     run["logout_queue"] = len(queue)
-    if oldest and at - oldest > timedelta(minutes=lim["logout_retry_minutes"]):
+    if oldest and at - oldest > timedelta(minutes=lim["logout_retry_minutes"]) and not run.get("logout_refused"):
         run["alert"] = f"{len(queue)} logouts pending since {oldest.isoformat()}"
 
 

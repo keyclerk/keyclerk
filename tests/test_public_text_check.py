@@ -69,4 +69,4 @@ def test_github_public_addresses_pass_and_others_do_not():
     bot = "Signed-off-by: dependabot[bot] <" + "support" + "@" + "github.com>"
     noreply = "Co-authored-by: X <49699333+dependabot[bot]" + "@" + "users.noreply.github.com>"
     assert ptc.scan("commit", f"Bump ruff\n\n{bot}\n{noreply}\n", env={}) == []
-    assert ptc.scan("commit", "write to " + "someone" + "@" + "example.org\n", env={})
+    assert ptc.scan("commit", "write to " + "someone" + "@" + "corp.be\n", env={})   # reserved example names pass

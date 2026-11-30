@@ -39,16 +39,21 @@ from pathlib import Path
 
 import yaml
 
-from keyclerk import delegation as D, guard, records, remedies
+from keyclerk import delegation as D, guard, records, remedies, seats as S
 from keyclerk import qr as qr_mod
 
 ACTIONS = ("add_member", "include_group", "end_membership", "create_group", "delegate", "end_delegation",
            "appoint_approver", "end_approver", "review_membership", "exclude_edges",                       # 0.29
+           "create_pool", "assign_seat", "unassign_seat", "name_deputy", "remove_deputy", "confirm_pool",  # 0035 D3
+           "end_pool",
+           "migrate_engagements", "confirm_engagement",                                                    # 0038 point 26
            "register_visit", "record_entry", "acknowledge_arrival", "confirm_guest", "record_departure",  # decision 0009
            "issue_qr", "issue_badge", "return_badge", "add_attendee", "register_on_site",
            "enrol_edge", "enrol_person_key", "grant_visit_lease", "end_edge_record", "rotate_edge")       # decision 0014
 VISIT_ACTIONS = ACTIONS[-15:-5]
 EDGE_ACTIONS = ACTIONS[-5:]
+SEAT_ACTIONS = ("create_pool", "assign_seat", "unassign_seat", "name_deputy", "remove_deputy", "confirm_pool",
+                "end_pool")
 KEY_ERRORS = ("second key", "security officer's key", "manager's key")
 WHAT_KINDS = {"memberships", "delegations", "groups", "approvers", "admin_revocations"}   # Desk._what's own words
 WHAT_MAX = 250                                  # an enrolment's 200 targets each on a line (U-19)
@@ -150,6 +155,49 @@ class DeskFiles:
     _verified and _commit_sig, and gives revision()."""
     VIEW_LOG_MAX = 5_000_000      # bytes; beyond it the log rotates to a kept archive
     VIEW_LOG_KEEP_DAYS = 400      # default retention of the archives (about 13 months, decision 0009 D6)
+
+    # --- notes: why something happened, kept outside the signed records (keyclerk.notes, decision 0038 H2) ---------
+
+    ASIDE_KINDS = ("notes", "engagement_details", "lobby_requests")   # outside the signed records, erasable (0038, #21)
+
+    def _aside_path(self, kind: str, key: str) -> Path:
+        """A side record's file, named by the sha256 of its key: a key may hold ':' or '/', which no file name may."""
+        if kind not in self.ASIDE_KINDS:
+            raise StoreFault(f"{kind}: not a kind kept beside the records")
+        return self.path / kind / f"{_sha(guard.ident(key, 'record').encode('utf-8'))[:40]}.json"
+
+    def aside_put(self, kind: str, key: str, rec: dict) -> None:
+        (self.path / kind).mkdir(exist_ok=True)
+        _atomic(self._aside_path(kind, key), json.dumps(rec, sort_keys=True).encode("utf-8"))
+
+    def aside_get(self, kind: str, key: str) -> dict | None:
+        p = self._aside_path(kind, key)
+        try:
+            return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        except (OSError, ValueError):
+            return None
+
+    def aside_delete(self, kind: str, key: str) -> None:
+        self._aside_path(kind, key).unlink(missing_ok=True)
+
+    def aside_scan(self, kind: str):
+        """Every side record of a kind, as (file stem, record); one that cannot be read is skipped."""
+        if kind not in self.ASIDE_KINDS:
+            raise StoreFault(f"{kind}: not a kind kept beside the records")
+        for p in sorted((self.path / kind).glob("*.json")) if (self.path / kind).is_dir() else []:
+            try:
+                yield p.stem, json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+
+    def note_put(self, key: str, rec: dict) -> None:
+        self.aside_put("notes", key, rec)
+
+    def note_get(self, key: str) -> dict | None:
+        return self.aside_get("notes", key)
+
+    def note_delete(self, key: str) -> None:
+        self.aside_delete("notes", key)
 
     def log_view(self, entry: dict) -> None:
         """Append who looked at whose graph (decision 0009: every look is logged); never the content. A full log
@@ -453,6 +501,12 @@ def _subjects(recs: dict) -> list[str]:
     out += [k.get("anchor") for k in recs.get("person_keys", [])]
     out += [v.get("person") for v in recs.get("edge_visit_leases", [])]
     return [x for x in out if x]
+
+
+def end_note_key(rid, at) -> str:
+    """The key of an end's note (decision 0038 H2): the record ended and the moment, so a record ended twice keeps two."""
+    ts = at if isinstance(at, datetime) else guard.timestamp(at)
+    return f"end-{rid}-{ts.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%S%f')}"
 
 
 def _report_14(body: dict, now: datetime) -> tuple[dict | None, list[dict], dict | None]:
@@ -911,6 +965,7 @@ class Desk:
         self._waiting_cache: dict = {}
         self._counts_cache: dict = {}
         self._approvers_cache: dict = {}
+        self.lobby = None                                     # keyclerk.lobby.intake.Intake when a lobby is configured
 
     def _counts_cached(self, doc: dict, approver: str, cid: str, p: dict) -> bool:
         """_counts, remembered for this revision, change, keys given and approver (a view asks it on every load)."""
@@ -975,7 +1030,9 @@ class Desk:
         for a in recs.get("approvers", []):
             line("named approver", member=a["anchor"], start=a.get("from"), end=a.get("to"), detail=a.get("reason"))
         for r in recs.get("admin_revocations", []):
-            line("end", detail=f"{r.get('mode')} {r.get('id')}: {r.get('reason', '')}".strip(), start=r.get("at"))
+            why = __import__("keyclerk.notes", fromlist=["read"]).read(self.store, end_note_key(r.get("id"), r.get("at")), r)
+            line("end", detail=f"{r.get('mode')} {r.get('id')}"
+                 + (f" ({r['reason_code']})" if r.get("reason_code") else "") + (f": {why}" if why else ""), start=r.get("at"))
         for e in recs.get("edges", []):                   # U-19: a second key that approves blind is no second key
             self._edge_lines(line, e, "enrol edge " + e["edge_id"] + ", profile " + str(e.get("profile")))
             if e.get("name"):                             # 0.30 review B6: the proposer's text in a line of its own
@@ -993,7 +1050,26 @@ class Desk:
         for x in recs.get("edge_exclusions", []):
             line("edge exclusion", member=x.get("anchor") or x.get("person"),
                  detail=", ".join(f"{k} {v}" for k, v in x.items() if k not in ("by", "approved_by", "at", "anchor", "person"))[:300])
-        described = WHAT_KINDS | {"edges", "edge_rotations", "person_keys", "edge_visit_leases", "edge_exclusions"}
+        for p in recs.get("seat_pools", []):              # decision 0035 D3: a partner's seat pool
+            line("seat pool", p.get("group"), member=p.get("manager"), start=p.get("start"), end=p.get("end"),
+                 detail=f"{p.get('size')} seats for {p.get('organisation')}, each at most {p.get('max_seat_days')} days"
+                 + (f" ({p['title']})" if p.get("title") else ""), under=p.get("under"))
+        for d in recs.get("pool_deputies", []):
+            line("pool deputy", member=d.get("anchor"), start=d.get("start"), detail="deputy for pool " + str(d.get("pool")))
+        for e in recs.get("engagements", []):             # decision 0038: the details stay beside the log
+            from keyclerk import engagements as G
+            d = G.details(self.store, e) or {}
+            line("engagement", member=e["person"], start=d.get("start"), end=d.get("end"),
+                 detail=" ".join(x for x in (d.get("kind", "engagement"), "in " + str(d.get("organisation")),
+                                             "(migrated, unconfirmed)" if d.get("migrated") else "") if x))
+        for c in recs.get("engagement_confirmations", []):
+            person = next((x["person"] for x in doc.get("engagements", []) if x["engagement_id"] == c["engagement"]), None)
+            line("engagement confirmed", member=person, start=c.get("at"), detail=f"the migrated engagement {c['engagement']}")
+        for c in recs.get("pool_confirmations", []):
+            line("pool list confirmed", member=c.get("by"), start=c.get("at"), detail="the seats of pool " + str(c.get("pool")))
+        described = WHAT_KINDS | {"edges", "edge_rotations", "person_keys", "edge_visit_leases", "edge_exclusions",
+                                  "seat_pools", "pool_deputies", "pool_confirmations",
+                                  "engagements", "engagement_confirmations"}
         for kind, rs in recs.items():                     # never a blank page: a kind without words still shows its fields
             if kind not in described:
                 for r in rs if isinstance(rs, list) else []:
@@ -1310,13 +1386,45 @@ class Desk:
         cand = copy.deepcopy(doc)
         for kind, recs in add.items():
             cand.setdefault(kind, []).extend(copy.deepcopy(recs))
+        # decision 0038 N60, point 7 and N61, on both paths: the scoped one (the change log's desk) skipped them
+        engagement = set(self._n60(cand, add)) | set(self._engagement_holds(cand, add)) | set(self._n61(doc, cand))
         new = self._scoped(doc, cand, add) if getattr(self.store, "scoped_judging", False) else None
         if new is not None:                           # judged on what the change reaches (decision 0022 S5 T9)
             self._checked = None
-            return self._outcome(sorted(new), cand)
+            return self._outcome(sorted(set(new) | engagement), cand)
         errs = self._errors(cand)
         self._checked = (cand, errs)                          # if this candidate is committed, it is the next base
-        return self._outcome(sorted({e.removesuffix(" (now)") for e in errs - self._base_errors(doc)}), cand)
+        new_errs = {e.removesuffix(" (now)") for e in errs - self._base_errors(doc)} | engagement
+        return self._outcome(sorted(new_errs), cand)
+
+    def _n61(self, doc: dict, cand: dict) -> list[str]:
+        """Decision 0038 N61 (keyclerk.lifecycle.n61_errors, the signer's own check too)."""
+        from keyclerk import lifecycle
+        return lifecycle.n61_errors(doc, cand, self.clock())
+
+    N60_KINDS = ("memberships", "grants", "leases", "delegations", "seat_pools", "pool_deputies")
+
+    def _n60(self, cand: dict, add: dict) -> list[str]:
+        """Decision 0038 N60 (keyclerk.lifecycle.n60_errors, the signer's own check too)."""
+        from keyclerk import lifecycle
+        return lifecycle.n60_errors(cand, self.store, add, self.clock())
+
+    def _engagement_holds(self, cand: dict, add: dict) -> list[str]:
+        """Decision 0038 point 7, as the checking signer judges it with the details handed over: the records a change
+        adds that name an engagement, on that engagement's vouched details (kind, holds, active at the start)."""
+        from keyclerk import engagements as G
+        added = [(k, r) for k in G.IDS for r in add.get(k, []) if isinstance(r, dict) and r.get("engagement")]
+        new_eids = [e["engagement_id"] for e in add.get("engagements", [])]
+        confirms = add.get("engagement_confirmations", [])
+        if not (added or new_eids or confirms):
+            return []
+        recs = {e["engagement_id"]: e for e in cand.get("engagements", [])}
+
+        def details_of(eid):
+            return G.details(self.store, recs[eid]) if eid in recs else None
+        errs = (G.held_errors(cand, added, details_of) + G.new_engagement_errors(cand, new_eids, details_of, self.clock())
+                + G.confirm_errors(cand, confirms, details_of, self.clock()))
+        return errs + G.kinds_change_errors(self.store.load(), cand)      # review R3, as the signer judges it
 
     @staticmethod
     def _outcome(new: list[str], cand: dict) -> tuple[str, list[str], dict]:
@@ -2603,6 +2711,12 @@ class Desk:
         return {"bytes": st["bytes"], "signatures": [{k: str(s.get(k, ""))[:200] for k in ("key", "key_id", "signature")}
                                                      if isinstance(s, dict) else {} for s in st["signatures"]]}
 
+    def _end_note(self, rid: str, now: datetime, text: str | None, code: str) -> dict:
+        """An end's why, kept as a note outside the log (decision 0038 H2), keyed by the record and the moment: one
+        record can be ended more than once (retired, then revoked)."""
+        from keyclerk import notes
+        return notes.make(self.store, end_note_key(rid, now), text, code)
+
     def _node2_and_site_key(self, body: dict, rec: dict) -> None:
         """#18: a high-availability edge's second node, {enrolment_key, unlock_key?, tpm?} (decision 0031), and the
         site key (decision 0027), sent with an enrolment or a rotation. Their checks are the records' own
@@ -2763,7 +2877,8 @@ class Desk:
         mine = kind == "person_keys" and D.same(doc, actor, r["anchor"]) or kind == "edge_visit_leases" and D.same(doc, actor, r["by"])
         if not (mine or D.same(doc, actor, root) or D.same(doc, actor, officer)):
             raise Refusal("the root, the security officer, or its owner ends it")
-        rec = {"id": rid, "at": now, "by": actor, "mode": "retire", "reason": self._reason(body)}
+        rec = {"id": rid, "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(rid, now, self._reason(body), "ended")}
         return {"admin_revocations": [rec]}, f"end {rid}"
 
     def build(self, doc: dict, actor: str, body: dict, now: datetime) -> tuple[dict, str]:
@@ -2815,7 +2930,8 @@ class Desk:
             if D.membership_status(doc, m, now) not in ("active", "pending", "standby", "invalid", "unreviewed"):
                 raise Refusal(f"{mid} has already ended")
             self._under(doc, actor, m["group"], power, now)
-            rec = {"id": mid, "at": now, "by": actor, "mode": "retire", "reason": self._reason(body)}
+            rec = {"id": mid, "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(mid, now, self._reason(body), "ended")}
             return {"admin_revocations": [rec]}, f"end {mid} in {m['group']}"
         if action == "exclude_edges":               # 0.29: one person, one of these edges at a time
             root, officer = D.root_at(doc, now), (doc.get("root") or {}).get("officer")
@@ -2914,8 +3030,13 @@ class Desk:
             a = next((x for x in doc.get("approvers", []) if x["approver_id"] == aid), None)
             if a is None:
                 raise Refusal(f"there is no appointment {aid}")
-            rec = {"id": aid, "at": now, "by": actor, "mode": "retire", "reason": self._reason(body)}
+            rec = {"id": aid, "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(aid, now, self._reason(body), "ended")}
             return {"admin_revocations": [rec]}, f"end {aid} ({self._name(doc, a['anchor'])} as a named approver)"
+        if action in ("migrate_engagements", "confirm_engagement"):
+            return self._build_migration(doc, actor, body, now)
+        if action in SEAT_ACTIONS:
+            return self._build_seat(doc, actor, body, now)
         # end_delegation
         did = guard.ident(body.get("delegation_id"), "delegation")
         d = D._delegations(doc).get(did)
@@ -2930,10 +3051,343 @@ class Desk:
         is_root = D.same(doc, actor, D.root_at(doc, now))
         if not (is_root or any(D.same(doc, actor, a) for a in above) or (mode == "retire" and D.same(doc, actor, d["delegate"]))):
             raise Refusal("only the root, someone above in its chain, or the deputy (to retire) may end a delegation")
-        rec = {"id": did, "at": now, "by": actor, "mode": mode, "reason": self._reason(body)}
+        rec = {"id": did, "at": now, "by": actor, "mode": mode,   # 0038 H2: the why is a note
+                   **self._end_note(did, now, self._reason(body), ("revoked" if mode == "revoke" else "ended"))}
         if mode == "revoke":
             rec["from"] = now
         return {"admin_revocations": [rec]}, f"{mode} {did} ({self._name(doc, d['delegate'])} over {d['group']})"
+
+    # --- seat pools (decision 0035 D3) ------------------------------------------------------------------------------
+
+    def _pool(self, doc: dict, pid) -> dict:
+        p = S.pools(doc).get(guard.ident(pid, "pool"))
+        if p is None:
+            raise Refusal("there is no such pool you work with")
+        return p
+
+    def _waiting_seats(self, pid: str, now: datetime, exclude: str | None = None) -> list[dict]:
+        """Seats of this pool that wait for the sponsor's approval: they count against the size (N33)."""
+        return [m for cid, c in self._live_pending(now).items() if cid != exclude
+                for m in c["records"].get("memberships", []) if m.get("under") == S.PREFIX + pid]
+
+    def _seat_refusal(self, doc: dict, p: dict, msg: str, *steps: str) -> Refusal:
+        """A refusal to a pool's manager or deputy, with next steps in their words: what they can do, and the
+        sponsor by name to ask (never the root or a rule id: 12m)."""
+        ask = self._name(doc, p["by"])
+        return Refusal(msg, [{"do": s.replace("{sponsor}", ask), **({"who": self._who(doc, [p["by"]])} if "{sponsor}" in s else {})}
+                             for s in steps])
+
+    MIGRATE_BATCH = 100                                   # engagements per migration change; the signer caps at 500
+
+    def _build_migration(self, doc: dict, actor: str, body: dict, now: datetime) -> tuple[dict, str]:
+        """Decision 0038 point 26: the root makes the migrated engagements in batches (each unconfirmed, so they give
+        no power), then anyone allowed confirms them one at a time; engagements.confirm_errors judges who."""
+        from keyclerk import engagements as G
+        if body["action"] == "confirm_engagement":
+            eid = guard.ident(body.get("engagement"), "engagement")
+            if not any(e["engagement_id"] == eid for e in doc.get("engagements", [])):
+                raise Refusal(f"there is no engagement {eid}")
+            if G.confirmed(doc, eid):
+                raise Refusal(f"{eid} is confirmed already")
+            rec = {"confirm_id": self._next_id(doc, "engagement_confirmations", "EC", "confirm_id", self._reserved()),
+                   "engagement": eid, "by": actor, "at": now}
+            person = next(e["person"] for e in doc["engagements"] if e["engagement_id"] == eid)
+            return {"engagement_confirmations": [rec]}, f"confirm {self._name(doc, person)}'s migrated engagement"
+        if not D.same(doc, actor, D.root_at(doc, now)):
+            raise Refusal("only the root trust owner runs the migration")
+        plan = G.migration_plan(doc, actor, now)
+        rows = plan["engagements"][:self.MIGRATE_BATCH]
+        if not rows:
+            raise Refusal("nothing to migrate: everyone with live access holds an engagement already"
+                          + (f"; {len(plan['needs_person'])} lease holders need a person record first"
+                             if plan["needs_person"] else ""))
+        recs = [G.make(self.store, r["person"], r["details"]) for r in rows]
+        left = len(plan["engagements"]) - len(rows)
+        return {"engagements": recs}, (f"migrate {len(recs)} people to engagements, unconfirmed"
+                                       + (f" ({left} more in later batches)" if left else ""))
+
+    def migration(self, who: dict) -> dict:
+        """The migration as it stands (point 26): what it would make, who needs a person record or an issuer first, and
+        the migrated engagements still waiting for confirmation. For the root, the security officer and a viewer."""
+        from keyclerk import engagements as G
+        doc, now = self.store.load(), self.clock()
+        self._may_read(doc, who)
+        if not (self._viewer(who) or self._sees_all(doc, who.get("anchor"), now)):
+            raise PermissionError("the migration is for the root trust owner, the security officer and a viewer")
+        plan = G.migration_plan(doc, who.get("anchor") or "", now)
+        names = {o["issuer"]: o["name"] for o in doc.get("connected_organisations", [])}
+        org = lambda o: names.get(o, o)                    # noqa: E731 - a partner by its name, never its issuer URL
+        waiting = []
+        for e in doc.get("engagements", []):
+            d = G.details(self.store, e)
+            if d and d.get("migrated") and not G.confirmed(doc, e["engagement_id"]):
+                waiting.append({"engagement": e["engagement_id"], "person": self._name(doc, e["person"]),
+                                "kind": d["kind"], "organisation": org(d["organisation"]), "end": d.get("end")})
+        to_make = [{"person": r["name"], "kind": r["details"]["kind"], "organisation": org(r["details"]["organisation"]),
+                    "end": r["details"]["end"], "keeps": r["keeps"]} for r in plan["engagements"]]
+        return {"to_make": to_make, "needs_person": plan["needs_person"], "refused": plan["refused"],
+                "unconfirmed": waiting}
+
+    def _build_seat(self, doc: dict, actor: str, body: dict, now: datetime) -> tuple[dict, str]:
+        action = body["action"]
+        if action == "create_pool":
+            gid = guard.ident(body.get("group"), "group")
+            under = self._under(doc, actor, gid, "members", now)
+            lim = self._limits(doc, under)
+            manager = self._anchor(body.get("manager"), "manager")
+            org = body.get("organisation") or S.organisation_of(doc, manager)   # the desk's form names the manager only
+            if not any(o["issuer"] == org and not o.get("refused") for o in doc.get("connected_organisations", [])):
+                raise Refusal("organisation: the issuer of a connected organisation")
+            if S.organisation_of(doc, manager) != org:
+                raise Refusal("the manager is a person of that organisation known to the desk")
+            size = body.get("size")
+            if not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= S.MAX_SIZE:
+                raise Refusal(f"size: 1 to {S.MAX_SIZE} seats")
+            seat_days = self._days({"days": body.get("max_seat_days", lim["max_membership_days"])},
+                                   lim["max_membership_days"])
+            end = now + timedelta(days=self._days(body, 365, 730))
+            if lim["end"] is not None:
+                end = min(end, guard.timestamp(lim["end"]) if not isinstance(lim["end"], datetime) else lim["end"])
+            rec = {"pool_id": self._next_id(doc, "seat_pools", "P", "pool_id", self._reserved()), "organisation": org,
+                   "group": gid, "size": size, "manager": manager, "under": under, "by": actor, "start": now,
+                   "end": end, "max_seat_days": seat_days}
+            if body.get("title"):
+                rec["title"] = guard.text(body["title"], "title", 80)
+            for k in S.DEFAULTS:
+                if k in body:
+                    v = body[k]
+                    if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                        raise Refusal(f"{k}: a whole number")
+                    rec[k] = v
+            return {"seat_pools": [rec]}, f"give {self._name(doc, manager)} a pool of {size} seats in {gid}"
+        if action in ("assign_seat", "name_deputy", "confirm_pool"):
+            p = self._pool(doc, body.get("pool"))
+            role = S.role(doc, p, actor, now)
+            if role not in ("manager", "deputy") or (action == "name_deputy" and role != "manager"):
+                raise Refusal("only the pool's manager names deputies" if action == "name_deputy" and role == "deputy"
+                              else "there is no such pool you work with")
+            if S.pool_status(doc, p, now) not in ("ok", "unconfirmed") or (
+                    action != "confirm_pool" and S.pool_status(doc, p, now) != "ok"):
+                if S.pool_status(doc, p, now) == "ended":
+                    raise self._seat_refusal(doc, p, "this pool is closed", "Ask {sponsor} whether it continues")
+                raise self._seat_refusal(doc, p, "your list was due: confirm the list first, then seats can be given "
+                                         "again", "Confirm the list")
+            if action == "confirm_pool":
+                rec = {"confirm_id": self._next_id(doc, "pool_confirmations", "PC", "confirm_id", self._reserved()),
+                       "pool": p["pool_id"], "by": actor, "at": now}
+                return {"pool_confirmations": [rec]}, f"confirm the list of {p['pool_id']}"
+            anchor = self._anchor(body.get("anchor"), "colleague")
+            if S.organisation_of(doc, anchor) != p["organisation"]:
+                raise self._seat_refusal(doc, p, "that person is not a colleague of your organisation known to the desk",
+                                         "Ask {sponsor} to invite them first")
+            if action == "name_deputy":
+                if any(D.same(doc, anchor, d["anchor"]) for d in S.deputies(doc, p["pool_id"], now)):
+                    raise Refusal(f"{self._name(doc, anchor)} is already your deputy")
+                rec = {"deputy_id": self._next_id(doc, "pool_deputies", "PD", "deputy_id", self._reserved()),
+                       "pool": p["pool_id"], "anchor": anchor, "by": actor, "start": now}
+                return {"pool_deputies": [rec]}, f"name {self._name(doc, anchor)} deputy for {p['pool_id']}"
+            if any(m["member"].get("anchor") and D.same(doc, m["member"]["anchor"], anchor) and S.live_at(doc, m, now)
+                   for m in S.seats(doc, p["pool_id"])) or any(
+                    D.same(doc, m["member"].get("anchor"), anchor) for m in self._waiting_seats(p["pool_id"], now)):
+                raise Refusal(f"{self._name(doc, anchor)} already has a seat in this pool")
+            a = S.availability(doc, p, now, waiting=len(self._waiting_seats(p["pool_id"], now)))
+            if a["free"] <= 0:
+                if a["cooling"] and a["used"] + a["waiting"] < p["size"]:
+                    raise self._seat_refusal(doc, p, f"the freed seat can be given again from {_iso(a['cooling_until'])}",
+                                             "Try again after that time", "If it is urgent, ask {sponsor} to lift the wait")
+                raise self._seat_refusal(doc, p, f"all {p['size']} seats are taken", "End access for someone who left",
+                                         "Ask {sponsor} for more seats")
+            if a["given_30d"] >= a["give_cap_30d"]:
+                raise self._seat_refusal(doc, p, f"you have given {a['given_30d']} seats in 30 days, this pool's cap",
+                                         "Try again later in the month", "Ask {sponsor} if it cannot wait")
+            days = self._days(body, p["max_seat_days"], p["max_seat_days"])
+            end = min(now + timedelta(days=days), guard.timestamp(p["end"]) if not isinstance(p["end"], datetime)
+                      else p["end"])
+            rec = {"membership_id": self._next_id(doc, "memberships", "M", "membership_id", self._reserved()),
+                   "group": p["group"], "member": {"anchor": anchor}, "by": actor, "under": S.PREFIX + p["pool_id"],
+                   "start": now, "end": end}
+            return {"memberships": [rec]}, f"give {self._name(doc, anchor)} a seat in {p['group']}"
+        if action == "unassign_seat":                       # always allowed, a leaver report (12g)
+            mid = guard.ident(body.get("membership_id"), "seat")
+            m = next((x for x in doc.get("memberships", []) if x["membership_id"] == mid), None)
+            p = S.of_under(doc, m["under"]) if m else None
+            if p is None or S.role(doc, p, actor, now) is None:
+                raise Refusal("there is no such seat in a pool you work with")
+            if not S.live_at(doc, m, now):
+                raise Refusal(f"{self._name(doc, m['member'].get('anchor'))}'s access has already ended")
+            reason = self._reason(body) if body.get("reason") else "no longer needs this access (a leaver report)"
+            rec = {"id": mid, "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(mid, now, reason, "ended")}
+            return {"admin_revocations": [rec]}, f"end {self._name(doc, m['member'].get('anchor'))}'s seat"
+        if action == "end_pool":                            # the sponsor closes it: every seat's access ends with it
+            p = self._pool(doc, body.get("pool"))
+            if S.role(doc, p, actor, now) != "sponsor" and not D.same(doc, actor, D.root_at(doc, now)):
+                raise Refusal("only the pool's sponsor or the root holder ends a pool")
+            if S.pool_status(doc, p, now) == "ended":
+                raise Refusal("this pool has already ended")
+            n = sum(1 for m in S.seats(doc, p["pool_id"]) if S.live_at(doc, m, now))
+            reason = self._reason(body) if body.get("reason") else "the pool ends"
+            rec = {"id": p["pool_id"], "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(p["pool_id"], now, reason, "ended")}
+            title = p.get("title") or p["group"]
+            return {"admin_revocations": [rec]}, f"end the {title} pool: {n} {'person loses' if n == 1 else 'people lose'} this access"
+        # remove_deputy
+        did = guard.ident(body.get("deputy_id"), "deputy")
+        x = next((d for d in doc.get("pool_deputies", []) if d["deputy_id"] == did), None)
+        p = S.pools(doc).get(x["pool"]) if x else None
+        if p is None or S.role(doc, p, actor, now) not in ("manager", "sponsor"):
+            raise Refusal("only the pool's manager or its sponsor removes a deputy")
+        if not any(d["deputy_id"] == did for d in S.deputies(doc, p["pool_id"], now)):
+            raise Refusal(f"{self._name(doc, x['anchor'])} is no longer a deputy")
+        reason = self._reason(body) if body.get("reason") else "no longer a deputy"
+        rec = {"id": did, "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(did, now, reason, "ended")}
+        return {"admin_revocations": [rec]}, f"remove {self._name(doc, x['anchor'])} as deputy"
+
+    def seat_pools(self, who: dict) -> list[dict]:
+        """The pools this person manages, deputises for or sponsors, as they see them: their own organisation's
+        people and states, nothing of other organisations or of the records around it (12m, N11)."""
+        doc, now = self.store.load(), self.clock()
+        self._may_read(doc, who)
+        a = who.get("anchor")
+        out = []
+        for p in doc.get("seat_pools", []):
+            role = S.role(doc, p, a, now)
+            if role is None:
+                continue
+            waiting = self._waiting_seats(p["pool_id"], now)
+            av = S.availability(doc, p, now, waiting=len(waiting))
+            risk = D.effective_risk(doc, p["group"]) if p["group"] in D._groups(doc) else "low"
+            holders = []
+            for m in S.seats(doc, p["pool_id"]):
+                st = D.membership_status(doc, m, now)
+                if st not in ("active", "pending", "standby"):
+                    continue
+                end = guard.timestamp(m["end"]) if not isinstance(m["end"], datetime) else m["end"]
+                end, _ = self._effective(doc, "memberships", m, now, end)   # #28: the sponsor's chain, the pool, ...
+                holders.append({"membership_id": m["membership_id"], "anchor": m["member"].get("anchor"),
+                                "name": self._name(doc, m["member"].get("anchor")), "since": _iso(m["start"]),
+                                "until": _iso(end),
+                                "state": "ending" if end - now <= timedelta(days=14) else "active"})
+            for m in waiting:
+                holders.append({"membership_id": None, "anchor": m["member"].get("anchor"),
+                                "name": self._name(doc, m["member"].get("anchor")), "since": None,
+                                "until": m.get("end"), "state": "waiting"})
+            seated = {h["anchor"] for h in holders}
+            colleagues = sorted(({"anchor": x["anchors"][0], "name": x["person"]} for x in doc.get("persons", [])
+                                 if x.get("kind") == "external" and x.get("organisation") == p["organisation"]
+                                 and not D.same(doc, x["anchors"][0], a)), key=lambda c: c["name"])
+            org = next((o["name"] for o in doc.get("connected_organisations", []) if o["issuer"] == p["organisation"]),
+                       p["organisation"])
+            due = S.confirm_due(doc, p, now)
+            from keyclerk import lifecycle as L
+            pend = guard.timestamp(p["end"]) if not isinstance(p["end"], datetime) else p["end"]
+            chain = L._chain_bounds(doc, {"under": p.get("under")}, now) + L._revoked(doc, p["pool_id"], "pool ended early")
+            chain = sorted(chain, key=lambda x: x[1])[:1]                     # #28, V1, V8: what ends the pool first
+            ends, ends_why = (chain[0][1], chain[0][0]) if chain and chain[0][1] < pend else (pend, None)
+            out.append({
+                "pool_id": p["pool_id"], "role": role, "class": risk, "organisation": org,
+                "application": p.get("title") or D._groups(doc).get(p["group"], {}).get("description") or p["group"],
+                "sponsor_name": self._name(doc, p["by"]), "size": p["size"], "status": S.pool_status(doc, p, now),
+                "ends": _iso(ends), "ends_why": ends_why, "max_seat_days": p["max_seat_days"], "needs_approval": D.RISK[risk] >= 1,
+                "used": av["used"], "waiting": av["waiting"], "free": av["free"], "cooling": av["cooling"],
+                "cooling_until": _iso(av["cooling_until"]) if av["cooling_until"] else None,
+                "given_30d": av["given_30d"], "give_cap_30d": av["give_cap_30d"],
+                "confirm_due": _iso(due), "access_ends_if_unconfirmed":
+                    _iso(due + timedelta(days=S.setting(p, "confirm_grace_days"))),
+                "holders": holders,
+                "colleagues": [c for c in colleagues if c["anchor"] not in seated],
+                "deputies": [{"deputy_id": d["deputy_id"], "anchor": d["anchor"], "name": self._name(doc, d["anchor"]),
+                              "since": _iso(d["start"])} for d in S.deputies(doc, p["pool_id"], now)]
+                if role in ("manager", "sponsor") else []})
+        return out
+
+    ENDED_SEAT_DAYS = 30                                  # an ended seat stays in its holder's view this long
+
+    def my_seats(self, who: dict) -> list[dict]:
+        """The seats this person holds (decision 0035 D3), as they see them: what each opens, who gave it, whom to ask,
+        when it ends, and one that ended in the last 30 days with when and by whom. Nothing of the pool's size, its
+        other holders or the organisation's colleagues (N11): those are the manager's."""
+        doc, now = self.store.load(), self.clock()
+        self._may_read(doc, who)
+        a = who.get("anchor")
+        out = []
+        if not a:
+            return out
+        for p in doc.get("seat_pools", []):
+            risk = D.effective_risk(doc, p["group"]) if p["group"] in D._groups(doc) else "low"
+            base = {"pool_id": p["pool_id"], "class": risk,
+                    "application": p.get("title") or D._groups(doc).get(p["group"], {}).get("description") or p["group"],
+                    "organisation": next((o["name"] for o in doc.get("connected_organisations", [])
+                                          if o["issuer"] == p["organisation"]), p["organisation"]),
+                    "ask": self._name(doc, p["manager"])}
+            for m in S.seats(doc, p["pool_id"]):
+                if not D.same(doc, m["member"].get("anchor"), a):
+                    continue
+                start = m["start"] if isinstance(m["start"], datetime) else guard.timestamp(m["start"])
+                end = m["end"] if isinstance(m["end"], datetime) else guard.timestamp(m["end"])
+                revs = sorted((r for r in doc.get("admin_revocations", []) if r["id"] == m["membership_id"]),
+                              key=lambda r: str(r["at"]))
+                rev_at = (revs[0]["at"] if isinstance(revs[0]["at"], datetime) else guard.timestamp(revs[0]["at"])) \
+                    if revs else None
+                st = D.membership_status(doc, m, now)
+                end, why = self._effective(doc, "memberships", m, now, end)    # #28: the chain, the pool, ... (0038)
+                seat = {**base, "given_by": self._name(doc, m["by"]), "since": _iso(start), "until": _iso(end),
+                        "until_why": why, "waiting_for": None, "ended": None, "ended_by": None}
+                if st in ("active", "pending", "standby"):
+                    seat["state"] = "ending" if end - now <= timedelta(days=14) else "active"
+                else:                                     # its own end, its revocation, or the pool's end, first wins
+                    prevs = sorted((r for r in doc.get("admin_revocations", []) if r["id"] == p["pool_id"]),
+                                   key=lambda r: str(r["at"]))
+                    pool_at = (prevs[0]["at"] if isinstance(prevs[0]["at"], datetime)
+                               else guard.timestamp(prevs[0]["at"])) if prevs else None
+                    pool_end = p["end"] if isinstance(p["end"], datetime) else guard.timestamp(p["end"])
+                    ended = min(x for x in (rev_at, end, pool_at, pool_end) if x is not None)
+                    if ended > now or now - ended > timedelta(days=self.ENDED_SEAT_DAYS):
+                        continue                          # not started yet, or ended long ago: the records keep it
+                    by = revs[0]["by"] if revs and rev_at == ended else prevs[0]["by"] if prevs and pool_at == ended else None
+                    seat.update(state="ended", ended=_iso(ended), ended_by=self._name(doc, by) if by else None)
+                out.append(seat)
+            for m in self._waiting_seats(p["pool_id"], now):
+                if D.same(doc, m["member"].get("anchor"), a):
+                    out.append({**base, "given_by": self._name(doc, m.get("by")), "since": None, "until": m.get("end"),
+                                "until_why": None, "state": "waiting", "waiting_for": self._name(doc, p["by"]), "ended": None,
+                                "ended_by": None})
+        return out
+
+    def _effective(self, doc: dict, kind: str, rec: dict, now: datetime, own: datetime) -> tuple[datetime, str | None]:
+        """A record's end as it will happen (keyclerk.lifecycle, decision 0038 point 12) and, when an earlier bound than
+        its own end decides it, which one: what a holder's view shows (#24, #28)."""
+        from keyclerk import lifecycle as L
+        found = [(t, src) for src, t in L.bounds(doc, self.store, kind, rec, now)]
+        if not found:
+            return own, None
+        t, src = min(found, key=lambda x: x[0])
+        return (t, None) if t >= own else (t, src)
+
+    def my_leases(self, who: dict) -> list[dict]:
+        """The leases this person holds (#24): what each is for, who sponsors it and whom to ask, and when it really
+        ends; one that ended in the last 30 days stays in view. Nothing of other people's leases."""
+        doc, now = self.store.load(), self.clock()
+        self._may_read(doc, who)
+        a = who.get("anchor")
+        out = []
+        for ls in doc.get("leases", []) if a else []:
+            if not D.same(doc, ls.get("anchor"), a):
+                continue
+            start, own = guard.timestamp(str(ls["start"])) if not isinstance(ls["start"], datetime) else ls["start"], \
+                guard.timestamp(str(ls["end"])) if not isinstance(ls["end"], datetime) else ls["end"]
+            end, why = self._effective(doc, "leases", ls, now, own)
+            if own <= now and now - own > timedelta(days=self.ENDED_SEAT_DAYS):
+                continue
+            state = "starts" if start > now else "ended" if own <= now else \
+                "ending" if min(end, own) - now <= timedelta(days=14) else "active"   # V5: the enforced end decides
+            sponsor = (ls.get("sponsor") or {}).get("anchor")
+            out.append({"lease_id": ls["lease_id"], "category": ls["category"], "sites": list(ls.get("sites") or []),
+                        "label_ceiling": ls.get("label_ceiling"), "since": _iso(start), "until": _iso(end),
+                        "until_why": why, "state": state, "sponsor": self._name(doc, sponsor) if sponsor else None,
+                        "owner": self._name(doc, ls["resource_owner"]) if ls.get("resource_owner") else None})
+        return sorted(out, key=lambda x: (x["state"] == "ended", x["until"]))
 
     # --- acting ---------------------------------------------------------------------------------------------------
 
@@ -3049,16 +3503,19 @@ class Desk:
                 raise Refusal("there is no such person to suspend")
             if suspended(doc, anchor, now):
                 raise Refusal("that person is suspended already")
-            rec = {"suspension_id": "S-" + secrets.token_hex(6), "anchor": anchor, "at": now, "by": actor,
-                   "reason": reason}
-            return {"suspensions": [rec]}, f"suspend {anchor}", anchor
+            from keyclerk import notes
+            sid = "S-" + secrets.token_hex(6)
+            rec = {"suspension_id": sid, "anchor": anchor, "at": now, "by": actor,   # 0038 H2: the why is a note,
+                   **notes.make(self.store, sid, reason, "protective")}            # never in the log
+            return {"suspensions": [rec]}, "suspend a person", anchor
         if action == "end_membership":
             mid = guard.ident(body.get("membership_id"), "membership")
             m = next((x for x in doc.get("memberships", []) if x["membership_id"] == mid), None)
             if m is None or D.membership_status(doc, m, now) not in ("active", "pending", "standby", "invalid",
                                                                       "unreviewed"):      # R5: overdue can be ended
                 raise Refusal(f"there is no live membership {mid}")
-            rec = {"id": mid, "at": now, "by": actor, "mode": "retire", "reason": reason}
+            rec = {"id": mid, "at": now, "by": actor, "mode": "retire",   # 0038 H2: the why is a note
+                   **self._end_note(mid, now, reason, "ended")}
             return {"admin_revocations": [rec]}, f"end {mid} in {m['group']}", (m.get("member") or {}).get("anchor")
         if action == "raise_situation":
             feed = cfg.get("feed")
@@ -3075,7 +3532,8 @@ class Desk:
                 raise Refusal(f"the level is {now_level} already: a SOAR only raises it (lowering takes people)")
             cid = "S-" + secrets.token_hex(6)
             rec = {"situation_id": cid, "level": level, "scope": scope, "source": f"feed:{feed}", "by": f"feed:{feed}",
-                   "at": now, "issued_at": now, "nonce": cid, "reason": reason}
+                   "at": now, "issued_at": now, "nonce": cid,                          # 0038 H2: a note
+                   **__import__("keyclerk.notes", fromlist=["make"]).make(self.store, cid, reason, "protective")}
             after = situation.levels({**doc, "situations": [*doc.get("situations", []), rec]}, scope.get("id"), now)
             if after["restriction"] == now_level:        # capped (one step above what people announced) or bursting
                 raise Refusal(f"the feed's announcement would leave the level at {now_level}: a feed raises at most one "
@@ -3406,6 +3864,30 @@ class Desk:
         except (guard.InputRejected, ValueError, TypeError, OSError):
             return set()                                      # unknown, shown as such, never an error page
 
+    # --- lobby requests (issue #21, decision 0036): what the people who decide see and do --------------------------
+
+    def lobby_requests(self, who: dict) -> list[dict]:
+        doc = self.store.load()
+        self._may_read(doc, who)
+        return self.lobby.visible(who) if self.lobby else []
+
+    def lobby_open(self, who: dict, ref: str) -> dict:
+        self._may_read(self.store.load(), who)
+        if not self.lobby:
+            raise LookupError("there is no request with this reference that you decide")
+        return self.lobby.open(who, guard.ident(ref, "reference"))
+
+    def lobby_decide(self, who: dict, ref: str, body: dict | None) -> dict:
+        self._may_read(self.store.load(), who)
+        if not self.lobby:
+            raise LookupError("there is no request with this reference that you decide")
+        body = body or {}
+        try:
+            return self.lobby.decide(who, guard.ident(ref, "reference"), str(body.get("outcome", "")),
+                                     str(body.get("text", "")))
+        except ValueError as e:
+            raise Refusal(str(e)) from None
+
     def me(self, who: dict) -> dict:
         doc, now = self.store.load(), self.clock()
         self._may_read(doc, who)
@@ -3418,9 +3900,14 @@ class Desk:
         return {"anchor": a, "name": who.get("name"), "person": p["person"] if p else None, "kind": p["kind"] if p else None,
                 "roles": who.get("roles") or [], "viewer": self._viewer(who),
                 "root": bool(p) and D.same(doc, a, D.root_at(doc, now)), "realm": doc.get("realm"),
+                "sees_all": bool(p) and self._sees_all(doc, a, now),        # the root or the security officer
                 "revision": self.store.revision(), "delegations": held, "manages": manages,
                 "entitlements": [{"entitlement": k, "via": sorted(set(v))} for k, v in sorted(ents.items())],
                 "waiting_for_me": sum(1 for c in self.changes(who)["pending"] if c["can_approve"]),
+                "pools": sum(1 for sp in doc.get("seat_pools", []) if S.role(doc, sp, a, now) is not None),
+                "seats": sum(1 for sp in doc.get("seat_pools", []) for m in S.seats(doc, sp["pool_id"])
+                             if a and D.same(doc, m["member"].get("anchor"), a)
+                             and D.membership_status(doc, m, now) in ("active", "pending", "standby")),
                 "guests_waiting": sum(self._visit_summary(doc, v, now, a)["waiting_for_me"] for v in doc.get("visits", [])
                                       if a and (D.same(doc, a, v["host"]) or D.same(doc, a, v["organiser"])))}
 
@@ -3534,7 +4021,9 @@ class Desk:
                 "delegations": [self._delegation_view(doc, d, now, who.get("anchor")) for d in doc.get("delegations", [])
                                 if D.same(doc, d["delegate"], anchor)],
                 "suspensions": [{"suspension_id": x["suspension_id"], "at": _iso(guard.timestamp(x["at"])), "by": x["by"],
-                                 "by_name": self._name(doc, x["by"]), "reason": x.get("reason"),
+                                 "by_name": self._name(doc, x["by"]), "reason_code": x.get("reason_code"),
+                                 "reason": __import__("keyclerk.notes", fromlist=["read"]).read(
+                                     self.store, x["suspension_id"], x),     # the note, kept out of the log (0038)
                                  "lifted": _iso(guard.timestamp(x["lifted"]["at"])) if x.get("lifted") else None}
                                 for x in doc.get("suspensions", []) if D.same(doc, x["anchor"], anchor)]}
 

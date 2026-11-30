@@ -42,9 +42,14 @@ RULES: list[tuple[str, re.Pattern]] = [
                                             + r"|" + "work" + r"\s" + "order" + r")\b", re.I)),
     ("private host or namespace", re.compile("|".join(re.escape(w[::-1]) for w in _PRIVATE)
                                              + r"|\b[\w-]+\.(?:internal|lan|local)\b", re.I)),
-    ("local path", re.compile(r"\b[A-Z]:\\|/home/[\w.-]+/|/mnt/[a-z]/|\\" + "sresU"[::-1] + r"\\", re.I)),
-    # whole tokens only, and not an OpenSSH algorithm name (sk-ssh-ed25519 at openssh.com is a key type, not a mailbox)
-    ("e-mail address", re.compile(r"(?<![\w.+-])(?!(?:sk|ssh)-[\w.-]*@openssh\.com\b)[\w.+-]+@[\w-]+\.[\w.-]+")),
+    ("local path", re.compile(r"(?<![%\w])[A-Z]:\\|(?<![\w.-])/home/[\w.-]+/|/mnt/[a-z]/|\\" + "sresU"[::-1] + r"\\",
+                              re.I)),     # not a Go format verb (%q:\n), not /home/ inside a URL
+    # whole tokens only; not a version after the @ (a workflow pinned by its tag: generator_generic_slsa3.yml@v2.1.0), not
+    # an OpenSSH algorithm name (sk-ssh-ed25519 at openssh.com), and not a name RFC 2606 / RFC 6761 reserve for examples
+    # (example.org, example.com, example.net, *.example, *.test, *.invalid, *.localhost), which can belong to no one
+    ("e-mail address", re.compile(r"(?<![\w.+-])(?!(?:sk|ssh)-[\w.-]*@openssh\.com\b)[\w.+-]+@(?!v?\d+(?:\.\d+)+\b)"
+                                  r"(?![\w.-]*(?:\bexample\.(?:org|com|net)|\.example|\.test|\.invalid|\.localhost)\b"
+                                  r"(?![\w-])(?!\.[\w-]))[\w-]+\.[\w.-]+", re.I)),     # Zoe@Example.ORG is reserved too
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("provider token", re.compile(r"\b(?:glpat-[\w-]{20,}|gh[pousr]_\w{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,})")),
 ]

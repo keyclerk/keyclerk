@@ -23,6 +23,9 @@ This page describes defences that are built and tested; it is updated with each 
 - **Edges** at sites admit people to systems on the strength of signed bundles, with keys pinned on site by people,
   never taken from the desk.
 - **The identity provider** (Keycloak) authenticates people; KeyClerk decides their access.
+- **The lobby** is the only public part before anyone has access: it checks that a requester holds an email address and
+  seals the request to its home. It holds no records key, cannot grant anything, and homes pull from it; it never
+  connects in.
 
 ## Defences
 - **Approvals are signatures the desk cannot make.** Every approval carries a proof the identity provider signs after a
@@ -42,6 +45,15 @@ This page describes defences that are built and tested; it is updated with each 
   can grant, for leases and visits alike; an edge can prove its hardware and boot state.
   (`keyclerk/edge.py`, `keyclerk/attest.py`; `tests/test_edge_primitives.py`, `tests/test_edges.py`,
   `tests/test_attest.py`, and the conformance set in `tests/conformance/edge.json`)
+- **Engagements bound what rests on them.** Every engagement's details reach the signer with the change and are checked
+  against the digest the log carries; the signer judges the records that rest on an engagement by them (its kind, its
+  dates), refuses access that would outlast its effective end or raise a suspended person's access, and applies the
+  sponsor rule as policy. An engagement made by the migration gives no power until someone else confirms it.
+  (`keyclerk/engagements.py`, `keyclerk/lifecycle.py`, `keyclerk/policy/identity.rego`; `tests/test_engagement_handover.py`,
+  `tests/test_engagement_migration.py`, `tests/test_n61_suspended.py`, and the Alloy model `docs/specs/People.als`)
+- **A lobby request is evidence, never a decision.** It reaches only the people who decide it, is kept before the lobby
+  hears it arrived, never grants, ends or suspends access by itself, and can be withdrawn only from the address that
+  sent it. (`keyclerk/lobby/`, `cmd/keyclerk-lobby/`; `tests/test_lobby_intake.py`, `tests/test_lobby_home.py`)
 - **Hostile input is bounded:** oversized, deeply nested or alias-expanding documents, injection-shaped identifiers,
   times without a zone, plain HTTP to another host and unbounded responses are refused. (`keyclerk/guard.py`;
   `tests/test_guard.py`)

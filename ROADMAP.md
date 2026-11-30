@@ -4,6 +4,12 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
+- 0.31.0: people and the desk's first UX pass: engagements with their details checked by the checking signer, one
+  effective end shown on every holder view with its reason, the sponsor rule as policy, N59 to N61 judged by the
+  signer, the migration to engagements with confirmations (#45 slice 1a); the lobby and the desk's intake of its
+  requests (#21, #27); partner seat pools; sign-out that ends the partner organisation's session (#22); the desk's
+  first UX pass; a high-availability edge's second node and site key through the API (#29); an adversarial review of
+  all of it, its high findings fixed.
 - 0.30.0: phoned unlock on the wire (edge protocol 1.7): only where the officer's sealed ceiling allows it, a receipt
   the person reads back, the edge's report of each grant and the policy's unlock limits in the bundle; the approval
   page describes edge enrolments and rotations record by record; a high-availability edge's spare and site key (with
@@ -25,15 +31,18 @@ direction. It changes in the pull request that adds or moves an issue. Versions 
 - 0.23.0 and earlier: one signing mode, policy modules by hash, the checking signer, offline edges.
 - Edge protocol 1.0 to 1.7 (github.com/keyclerk/edge-protocol).
 
-## Next: 0.31.0, people
-1. #45 People, engagements and sponsors, identified or pseudonymous.
+## Next: 0.32.0
+1. #45 slice 1b: activations, the derived lease state machine, the twelve rules and their conformance set; a lobby
+   request accepted into an engagement end to end (#21).
 2. #53 Rolling leases: a lease that fits the edge's ceiling instead of being left out of the bundle.
+3. The rest of the desk's UX review: the full consequence list when a sponsor ends, the root's overview of every pool
+   and lease, a proposer's reason, deputies with an end and on the list confirmation.
 
 Receiving credentials from EU digital identity wallets (#46) and a proximity reader at the desk (#47) wait until
 Belgium publishes its wallet.
 
 ## Later
-- 0.31.0: session constraints in the lease and external sign-in bindings; holder bounds and separation-of-duty
+- 0.33.0: session constraints in the lease and external sign-in bindings; holder bounds and separation-of-duty
   exceptions; many targets, nested KeyClerks, and any IGA (such as midPoint) as a parent above KeyClerk.
-- 0.32.0: governance analytics (impact diffs, dormancy, orphans, outliers, leaver proof).
-- 0.33.0: an identity visibility API, Shared Signals, and an LDAP directory connector.
+- 0.34.0: governance analytics (impact diffs, dormancy, orphans, outliers, leaver proof).
+- 0.35.0: an identity visibility API, Shared Signals, and an LDAP directory connector.

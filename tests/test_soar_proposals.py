@@ -119,3 +119,17 @@ def test_the_suspension_shows_on_the_persons_view(desk):
     seen = desk.person({"anchor": None, "roles": ["keyclerk-viewer"]}, EVA)["suspensions"]
     assert len(seen) == 1 and seen[0]["by"] == "wl:soar" and seen[0]["lifted"] is None
     assert seen[0]["reason"] == "impossible travel alert 4717"
+
+
+def test_the_why_of_a_suspension_is_a_note_never_in_the_log(desk):
+    """Decision 0038 H2 (0032 point 44, no cause in the log): the signed record carries a neutral code and a salted
+    digest; the text is a note kept outside the log, which can be erased while the record stays."""
+    from keyclerk import notes
+    desk.propose(SOAR, {"action": "suspend_person", "anchor": EVA, "reason": "impossible travel alert 4717"})
+    rec = desk.store.load()["suspensions"][-1]
+    assert "reason" not in rec and rec["reason_code"] == "protective" and len(rec["note"]) == 64
+    assert "4717" not in str(rec)
+    assert notes.read(desk.store, rec["suspension_id"], rec) == "impossible travel alert 4717"
+    notes.erase(desk.store, rec["suspension_id"])
+    assert notes.read(desk.store, rec["suspension_id"], rec) is None
+    assert desk.store.load()["suspensions"][-1]["note"] == rec["note"]        # the record and its digest stay

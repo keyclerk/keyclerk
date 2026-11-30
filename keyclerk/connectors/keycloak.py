@@ -233,8 +233,15 @@ class KeycloakTarget(ScimTarget):
         tok = (self.admin_token or self.token) if write else (self.reader_token or self.admin_token or self.token)
         req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return guard.read_response(r, json_only=False)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return guard.read_response(r, json_only=False)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:                             # Keycloak 26.8.2's admin API audience check (CVE-2026-19688)
+                raise PermissionError(        # short: the run log keeps 200 characters of an error
+                    f"admin API refused the {'writer' if write else 'reader'} token (401): Keycloak 26.8.2+ needs the "
+                    "kc-admin-api client scope on the writer and reader clients (the realm's upgrade step)") from None
+            raise
 
     def group(self, path: str, create: bool = False) -> dict | None:
         """A managed group; one KeyClerk creates gets its marker at once, so it is recognised as ours later."""

@@ -332,10 +332,13 @@
      "manages",
      "name",
      "person",
+     "pools",
      "realm",
      "revision",
      "roles",
      "root",
+     "seats",
+     "sees_all",
      "viewer",
      "waiting_for_me"
     ],
@@ -399,6 +402,10 @@
      "root": {
       "type": "boolean"
      },
+     "sees_all": {
+      "type": "boolean",
+      "description": "the root or the security officer: sees every record"
+     },
      "realm": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
@@ -458,6 +465,14 @@
       "type": "integer",
       "description": "arrived guests you host or organise and still have to acknowledge or confirm"
      },
+     "pools": {
+      "type": "integer",
+      "description": "seat pools you manage, deputise for or sponsor (decision 0035 D3)"
+     },
+     "seats": {
+      "type": "integer",
+      "description": "seats you hold now in a partner's pool (decision 0035 D3)"
+     },
      "csrf": {
       "anyOf": [
        {
@@ -485,6 +500,536 @@
         "type": "null"
        }
       ]
+     }
+    }
+   },
+   "SeatPool": {
+    "type": "object",
+    "required": [
+     "access_ends_if_unconfirmed",
+     "application",
+     "class",
+     "colleagues",
+     "confirm_due",
+     "cooling",
+     "cooling_until",
+     "deputies",
+     "ends",
+     "ends_why",
+     "free",
+     "give_cap_30d",
+     "given_30d",
+     "holders",
+     "max_seat_days",
+     "needs_approval",
+     "organisation",
+     "pool_id",
+     "role",
+     "size",
+     "sponsor_name",
+     "status",
+     "used",
+     "waiting"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "pool_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+     },
+     "role": {
+      "enum": [
+       "manager",
+       "deputy",
+       "sponsor"
+      ]
+     },
+     "application": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the application's name as the sponsor gave it"
+     },
+     "class": {
+      "enum": [
+       "low",
+       "elevated",
+       "privileged"
+      ]
+     },
+     "organisation": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the partner organisation the seats are for"
+     },
+     "sponsor_name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "who gave the pool, for asking"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "ended",
+       "not_yet",
+       "unconfirmed"
+      ],
+      "description": "unconfirmed: the list is past its due date and grace, and every seat's access has ended until it is confirmed"
+     },
+     "ends": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the pool ends as things stand: its own end, or earlier when its sponsor's delegation ends"
+     },
+     "ends_why": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "why it ends before its own end (keyclerk.lifecycle), or null"
+     },
+     "max_seat_days": {
+      "type": "integer"
+     },
+     "needs_approval": {
+      "type": "boolean",
+      "description": "a class above low: each seat waits for the sponsor's approval"
+     },
+     "used": {
+      "type": "integer"
+     },
+     "waiting": {
+      "type": "integer"
+     },
+     "free": {
+      "type": "integer"
+     },
+     "cooling": {
+      "type": "integer"
+     },
+     "cooling_until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "given_30d": {
+      "type": "integer"
+     },
+     "give_cap_30d": {
+      "type": "integer"
+     },
+     "confirm_due": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "access_ends_if_unconfirmed": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "holders": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "anchor",
+        "membership_id",
+        "name",
+        "since",
+        "state",
+        "until"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "membership_id": {
+         "anyOf": [
+          {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "anchor": {
+         "anyOf": [
+          {
+           "type": "string",
+           "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "name": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "since": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "until": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "state": {
+         "enum": [
+          "active",
+          "ending",
+          "waiting"
+         ]
+        }
+       }
+      },
+      "maxItems": 500
+     },
+     "colleagues": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "anchor",
+        "name"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "anchor": {
+         "type": "string",
+         "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "name": {
+         "type": "string",
+         "maxLength": 300
+        }
+       }
+      },
+      "maxItems": 2000,
+      "description": "colleagues of the organisation known to the desk, without a seat in this pool"
+     },
+     "deputies": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "anchor",
+        "deputy_id",
+        "name",
+        "since"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "deputy_id": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "anchor": {
+         "type": "string",
+         "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "name": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "since": {
+         "type": "string",
+         "format": "date-time"
+        }
+       }
+      },
+      "maxItems": 10
+     }
+    }
+   },
+   "MyLease": {
+    "type": "object",
+    "required": [
+     "category",
+     "label_ceiling",
+     "lease_id",
+     "owner",
+     "since",
+     "sites",
+     "sponsor",
+     "state",
+     "until",
+     "until_why"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "lease_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+     },
+     "category": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the kind of lease, such as contractor or visitor"
+     },
+     "sites": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "maxLength": 300
+      },
+      "maxItems": 100
+     },
+     "label_ceiling": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "since": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when it ends as things stand: the earliest of every bound"
+     },
+     "until_why": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "when an earlier bound than its own end decides the end (keyclerk.lifecycle): which one, such as the delegation chain or the pool's end; null when its own end does"
+     },
+     "state": {
+      "enum": [
+       "starts",
+       "active",
+       "ending",
+       "ended"
+      ],
+      "description": "ending: within 14 days; ended: in the last 30 days"
+     },
+     "sponsor": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "who sponsors it: whom to ask"
+     },
+     "owner": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "who owns what it opens"
+     }
+    }
+   },
+   "MySeat": {
+    "type": "object",
+    "required": [
+     "application",
+     "ask",
+     "class",
+     "ended",
+     "ended_by",
+     "given_by",
+     "organisation",
+     "pool_id",
+     "since",
+     "state",
+     "until",
+     "until_why",
+     "waiting_for"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "pool_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+     },
+     "application": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the application's name as the sponsor gave it"
+     },
+     "class": {
+      "enum": [
+       "low",
+       "elevated",
+       "privileged"
+      ]
+     },
+     "organisation": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the partner organisation the seat is for"
+     },
+     "ask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the pool's manager, whom to ask"
+     },
+     "given_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "since": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "when it ends as things stand: the earliest of every bound"
+     },
+     "until_why": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "when an earlier bound than its own end decides the end (keyclerk.lifecycle): which one, such as the delegation chain or the pool's end; null when its own end does"
+     },
+     "state": {
+      "enum": [
+       "active",
+       "ending",
+       "waiting",
+       "ended"
+      ],
+      "description": "ending: within 14 days; waiting: for the sponsor's approval; ended: in the last 30 days"
+     },
+     "waiting_for": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ended": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ended_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "who ended it; null when it ran to its end date"
      }
     }
    },
@@ -2590,6 +3135,269 @@
      }
     }
    },
+   "LobbyRequest": {
+    "type": "object",
+    "required": [
+     "about",
+     "due",
+     "entry",
+     "flags",
+     "kind",
+     "late",
+     "owner",
+     "received_at",
+     "reference",
+     "reminded",
+     "state"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "reference": {
+      "type": "string",
+      "pattern": "^r-[0-9a-f]{16}$"
+     },
+     "kind": {
+      "enum": [
+       "access",
+       "data_protection",
+       "partner_report"
+      ]
+     },
+     "entry": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "about": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "state": {
+      "enum": [
+       "new",
+       "open",
+       "refused",
+       "accepted",
+       "done",
+       "withdrawn"
+      ]
+     },
+     "received_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "due": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "late": {
+      "type": "boolean"
+     },
+     "flags": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "organisation_unknown",
+        "sender_domain_mismatch",
+        "entry_unknown",
+        "route_unknown"
+       ]
+      },
+      "maxItems": 10
+     },
+     "owner": {
+      "enum": [
+       "team",
+       "dpo",
+       "contact"
+      ],
+      "description": "who owns it: the entry's team, the data-protection group, or the partner organisation's contact"
+     },
+     "reminded": {
+      "type": "boolean"
+     }
+    }
+   },
+   "LobbyDecision": {
+    "type": "object",
+    "required": [
+     "outcome"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "outcome": {
+      "enum": [
+       "refuse",
+       "accept",
+       "done"
+      ],
+      "description": "refuse or accept an access request, then mark it done once its access is set up; mark a data-protection request or a partner report done once handled"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "words for the requester's status page, in their language; required to refuse"
+     }
+    }
+   },
+   "Migration": {
+    "type": "object",
+    "required": [
+     "needs_person",
+     "refused",
+     "to_make",
+     "unconfirmed"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "to_make": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "end",
+        "keeps",
+        "kind",
+        "organisation",
+        "person"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "person": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "kind": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "organisation": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "end": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "keeps": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+         },
+         "maxItems": 1000
+        }
+       }
+      },
+      "maxItems": 100000
+     },
+     "needs_person": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "anchor",
+        "leases"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "anchor": {
+         "type": "string",
+         "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "leases": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+         },
+         "maxItems": 1000
+        }
+       }
+      },
+      "maxItems": 100000
+     },
+     "refused": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "lease",
+        "why"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "lease": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "why": {
+         "type": "string",
+         "maxLength": 300
+        }
+       }
+      },
+      "maxItems": 100000
+     },
+     "unconfirmed": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "end",
+        "engagement",
+        "kind",
+        "organisation",
+        "person"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "engagement": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "person": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "kind": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "organisation": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "end": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      "maxItems": 100000
+     }
+    }
+   },
    "Broker": {
     "type": "object",
     "required": [
@@ -2984,6 +3792,259 @@
      }
     },
     "description": "End a named approver's appointment (the root or the security officer)"
+   },
+   "Request_create_pool": {
+    "type": "object",
+    "required": [
+     "action",
+     "group",
+     "manager",
+     "size"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "create_pool"
+     },
+     "group": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the group a seat gives (the members power)"
+     },
+     "organisation": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "a connected organisation's issuer; the manager's organisation when absent"
+     },
+     "manager": {
+      "type": "string",
+      "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the partner's account manager, a person of that organisation"
+     },
+     "size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "description": "seats in the pool"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "the application's name as the partner sees it"
+     },
+     "max_seat_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "description": "the longest a seat runs; at most your delegation's"
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "description": "how long the pool lasts"
+     },
+     "cool_down_hours": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "a freed seat waits this long (24)"
+     },
+     "reassign_cap": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "seats given in 30 days beyond the size (3)"
+     },
+     "confirm_every_days": {
+      "type": "integer",
+      "minimum": 7,
+      "description": "the list is confirmed this often (90)"
+     },
+     "confirm_grace_days": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "then access ends after this (7)"
+     }
+    },
+    "description": "Give a partner's account manager a pool of seats (decision 0035 D3)"
+   },
+   "Request_assign_seat": {
+    "type": "object",
+    "required": [
+     "action",
+     "anchor",
+     "pool"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "assign_seat"
+     },
+     "pool": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "your pool"
+     },
+     "anchor": {
+      "type": "string",
+      "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "a colleague of your organisation"
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "description": "how long; at most the pool's longest seat"
+     }
+    },
+    "description": "Give a colleague a seat (the manager or a deputy; above the low class it waits for the sponsor)"
+   },
+   "Request_unassign_seat": {
+    "type": "object",
+    "required": [
+     "action",
+     "membership_id"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "unassign_seat"
+     },
+     "membership_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the seat to end"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "optional; kept in the records"
+     }
+    },
+    "description": "End a colleague's access at once: a leaver report; the seat cools down"
+   },
+   "Request_name_deputy": {
+    "type": "object",
+    "required": [
+     "action",
+     "anchor",
+     "pool"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "name_deputy"
+     },
+     "pool": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "your pool"
+     },
+     "anchor": {
+      "type": "string",
+      "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "a colleague who acts in their own name as your deputy"
+     }
+    },
+    "description": "Name a deputy (the manager only)"
+   },
+   "Request_remove_deputy": {
+    "type": "object",
+    "required": [
+     "action",
+     "deputy_id"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "remove_deputy"
+     },
+     "deputy_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the deputy to remove"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "optional; kept in the records"
+     }
+    },
+    "description": "Remove a deputy (the manager or the sponsor); they keep their own seat"
+   },
+   "Request_confirm_pool": {
+    "type": "object",
+    "required": [
+     "action",
+     "pool"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "confirm_pool"
+     },
+     "pool": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "your pool"
+     }
+    },
+    "description": "Confirm the list: these people still work for us and still need it (every 90 days)"
+   },
+   "Request_migrate_engagements": {
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "migrate_engagements"
+     }
+    },
+    "description": "Make the next batch of migrated engagements (the root; decision 0038 point 26): each unconfirmed, giving no power until confirmed"
+   },
+   "Request_confirm_engagement": {
+    "type": "object",
+    "required": [
+     "action",
+     "engagement"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "confirm_engagement"
+     },
+     "engagement": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the migrated engagement"
+     }
+    },
+    "description": "Confirm a migrated engagement (the root, or a holder of a confirmed internal engagement; never its own person)"
+   },
+   "Request_end_pool": {
+    "type": "object",
+    "required": [
+     "action",
+     "pool"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "end_pool"
+     },
+     "pool": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the pool to end"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "optional; kept in the records"
+     }
+    },
+    "description": "End a pool (its sponsor or the root holder): every seat's access ends with it"
    },
    "Request_register_visit": {
     "type": "object",
@@ -3503,6 +4564,103 @@
     ],
     "additionalProperties": false,
     "properties": {
+     "node2": {
+      "type": "object",
+      "required": [
+       "enrolment_key"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "enrolment_key": {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{64}$"
+       },
+       "unlock_key": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{87}$"
+       },
+       "tpm": {
+        "type": "object",
+        "required": [
+         "ak_public",
+         "ek_public",
+         "ek_sha256",
+         "pcr_baseline"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "ek_public": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "ek_sha256": {
+          "type": "string",
+          "maxLength": 64
+         },
+         "ak_public": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "pcr_baseline": {
+          "type": "object"
+         },
+         "ek_cert": {
+          "type": "string",
+          "maxLength": 16384
+         }
+        }
+       }
+      },
+      "description": "the second node of a high-availability edge (decision 0031): its enrolment key, unlock key and TPM"
+     },
+     "site_key": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "the site key's Ed25519 public key, hex (decision 0027); needs site_pin"
+     },
+     "site_pin": {
+      "type": "object",
+      "required": [
+       "bytes",
+       "signatures"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "bytes": {
+        "type": "string",
+        "maxLength": 4096
+       },
+       "signatures": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "key",
+          "key_id",
+          "signature"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "key_id": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "signature": {
+           "type": "string",
+           "maxLength": 200
+          }
+         }
+        },
+        "maxItems": 2,
+        "minItems": 2
+       }
+      },
+      "description": "the kc-edge-site-pin-v1 statement the site key and the officer cosigned (edge_cli site-pin)"
+     },
      "action": {
       "const": "enrol_edge"
      },
@@ -3753,6 +4911,103 @@
     ],
     "additionalProperties": false,
     "properties": {
+     "node2": {
+      "type": "object",
+      "required": [
+       "enrolment_key"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "enrolment_key": {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{64}$"
+       },
+       "unlock_key": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{87}$"
+       },
+       "tpm": {
+        "type": "object",
+        "required": [
+         "ak_public",
+         "ek_public",
+         "ek_sha256",
+         "pcr_baseline"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "ek_public": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "ek_sha256": {
+          "type": "string",
+          "maxLength": 64
+         },
+         "ak_public": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "pcr_baseline": {
+          "type": "object"
+         },
+         "ek_cert": {
+          "type": "string",
+          "maxLength": 16384
+         }
+        }
+       }
+      },
+      "description": "the second node of a high-availability edge (decision 0031): its enrolment key, unlock key and TPM"
+     },
+     "site_key": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "the site key's Ed25519 public key, hex (decision 0027); needs site_pin"
+     },
+     "site_pin": {
+      "type": "object",
+      "required": [
+       "bytes",
+       "signatures"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "bytes": {
+        "type": "string",
+        "maxLength": 4096
+       },
+       "signatures": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "key",
+          "key_id",
+          "signature"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "key_id": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "signature": {
+           "type": "string",
+           "maxLength": 200
+          }
+         }
+        },
+        "maxItems": 2,
+        "minItems": 2
+       }
+      },
+      "description": "the kc-edge-site-pin-v1 statement the site key and the officer cosigned (edge_cli site-pin)"
+     },
      "action": {
       "const": "rotate_edge"
      },
@@ -3883,6 +5138,33 @@
       "$ref": "#/components/schemas/Request_end_approver"
      },
      {
+      "$ref": "#/components/schemas/Request_create_pool"
+     },
+     {
+      "$ref": "#/components/schemas/Request_assign_seat"
+     },
+     {
+      "$ref": "#/components/schemas/Request_unassign_seat"
+     },
+     {
+      "$ref": "#/components/schemas/Request_name_deputy"
+     },
+     {
+      "$ref": "#/components/schemas/Request_remove_deputy"
+     },
+     {
+      "$ref": "#/components/schemas/Request_confirm_pool"
+     },
+     {
+      "$ref": "#/components/schemas/Request_migrate_engagements"
+     },
+     {
+      "$ref": "#/components/schemas/Request_confirm_engagement"
+     },
+     {
+      "$ref": "#/components/schemas/Request_end_pool"
+     },
+     {
       "$ref": "#/components/schemas/Request_register_visit"
      },
      {
@@ -3928,6 +5210,238 @@
       "$ref": "#/components/schemas/Request_end_edge_record"
      }
     ]
+   },
+   "LobbyRequestDetail": {
+    "type": "object",
+    "required": [
+     "about",
+     "address",
+     "checked_at",
+     "due",
+     "entry",
+     "fields",
+     "flags",
+     "history",
+     "kind",
+     "lang",
+     "late",
+     "method",
+     "opened_at",
+     "opened_by",
+     "owner",
+     "received_at",
+     "reference",
+     "reminded",
+     "route",
+     "state"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "reference": {
+      "type": "string",
+      "pattern": "^r-[0-9a-f]{16}$"
+     },
+     "kind": {
+      "enum": [
+       "access",
+       "data_protection",
+       "partner_report"
+      ]
+     },
+     "entry": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "about": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "state": {
+      "enum": [
+       "new",
+       "open",
+       "refused",
+       "accepted",
+       "done",
+       "withdrawn"
+      ]
+     },
+     "received_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "due": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "late": {
+      "type": "boolean"
+     },
+     "flags": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "organisation_unknown",
+        "sender_domain_mismatch",
+        "entry_unknown",
+        "route_unknown"
+       ]
+      },
+      "maxItems": 10
+     },
+     "owner": {
+      "enum": [
+       "team",
+       "dpo",
+       "contact"
+      ],
+      "description": "who owns it: the entry's team, the data-protection group, or the partner organisation's contact"
+     },
+     "reminded": {
+      "type": "boolean"
+     },
+     "address": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the address whose possession the lobby checked"
+     },
+     "fields": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "maxLength": 2000
+      }
+     },
+     "lang": {
+      "enum": [
+       "en",
+       "nl",
+       "fr"
+      ]
+     },
+     "checked_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "method": {
+      "enum": [
+       "code",
+       "link"
+      ]
+     },
+     "route": {
+      "type": "object",
+      "required": [
+       "owner"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "owner": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "group": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "contact": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "team": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "organisation": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 300
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     },
+     "history": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "at",
+        "what"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "at": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "what": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "by": {
+         "type": "string",
+         "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        }
+       }
+      },
+      "maxItems": 500
+     },
+     "opened_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "opened_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
    }
   },
   "securitySchemes": {
@@ -7315,6 +8829,222 @@
     }
    }
   },
+  "/seats": {
+   "get": {
+    "summary": "The seat pools you manage, deputise for or sponsor: your own organisation's people only",
+    "tags": [
+     "read"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SeatPool"
+         },
+         "maxItems": 100
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me/seats": {
+   "get": {
+    "summary": "The seats you hold: what each opens, who gave it, whom to ask, when it ends",
+    "tags": [
+     "read"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/MySeat"
+         },
+         "maxItems": 200
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me/leases": {
+   "get": {
+    "summary": "The leases you hold: what each is for, who sponsors it, when it ends and why (issue #24)",
+    "tags": [
+     "read"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/MyLease"
+         },
+         "maxItems": 200
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/visits": {
    "get": {
     "summary": "Visits you host, organise, receive at your place's front office, or come on",
@@ -8802,6 +10532,414 @@
         "schema": {
          "$ref": "#/components/schemas/Error"
         }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/engagements/migration": {
+   "get": {
+    "summary": "The engagement migration as it stands (decision 0038 point 26): what it would make, what needs a person record or an issuer first, and what waits for confirmation",
+    "tags": [
+     "read"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Migration"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/lobby/requests": {
+   "get": {
+    "summary": "Lobby requests you decide (issue #21): data-protection first, then by due date",
+    "tags": [
+     "read"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/LobbyRequest"
+         },
+         "maxItems": 10000
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/lobby/requests/{reference}/open": {
+   "post": {
+    "summary": "Open a lobby request; the first look by one who decides it tells the requester it is being checked",
+    "tags": [
+     "lobby"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LobbyRequestDetail"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "body too large",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "not JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "busy",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "reference",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+      }
+     }
+    ]
+   }
+  },
+  "/lobby/requests/{reference}/decide": {
+   "post": {
+    "summary": "Refuse or accept a lobby request, or mark a data-protection request or a partner report done; the requester's status page shows the outcome",
+    "tags": [
+     "lobby"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LobbyRequestDetail"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "body too large",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "not JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "busy",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "reference",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LobbyDecision"
        }
       }
      }

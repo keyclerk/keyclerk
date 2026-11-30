@@ -82,6 +82,10 @@ employee clicks yes?
 - Checked evidence (0009 section 3) is required per visit kind and zone before an attendee counts as registered.
 - The remote engineer follows the same path with a session (section 2) instead of a visit.
 
+> Amended by 0037 (2026-11-28): the mail-domain signal applies only when there is a delegation, and a free-mail address
+> is never a risk signal by itself (0035 N45); reception may file a request for a person who is present (0035 N46); an
+> event's organiser sponsors its attendees.
+
 ## Consequences
 - Visit records change shape in 0.13.0 (attendees, arrivals, escorts, delegation). Records made by 0.10.0 to 0.12.0
   are read as they are (the history guard forbids rewriting them): their parties become attendees when read.

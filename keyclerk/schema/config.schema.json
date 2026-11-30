@@ -1381,6 +1381,103 @@
           "description": "the history file"
         }
       }
+    },
+    "lobby": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "home",
+        "lobby_key",
+        "sign_key_file",
+        "enc_key_files",
+        "entries"
+      ],
+      "description": "the home's side of a lobby (decision 0036, issue #21): the desk publishes these entries, pulls the sealed requests every poll_seconds, keeps them beside the records and shows them to the people who decide. Absent: no lobby",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$",
+          "maxLength": 1024,
+          "description": "the lobby's home listener"
+        },
+        "home": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+          "description": "this home's id at the lobby"
+        },
+        "lobby_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "the lobby's pinned Ed25519 public key, hex"
+        },
+        "sign_key_file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "this home's lobby signing key (Ed25519 seed, hex); never the records key"
+        },
+        "enc_key_files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "X25519 keys (hex), the current one first; older ones until every request sealed to them is past its deadline"
+        },
+        "poll_seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 3600,
+          "default": 30
+        },
+        "data_protection_group": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+          "description": "the group whose member managers answer data-protection requests (the DPO); the root otherwise"
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "public",
+              "routing"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$"
+              },
+              "group": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+                "description": "the group whose member managers decide this entry's requests (its owner team); the root otherwise"
+              },
+              "public": {
+                "type": "object",
+                "description": "what the lobby shows (titles, notice, broker hosts, wait, organisation); checked by the lobby"
+              },
+              "routing": {
+                "type": "object",
+                "description": "the routing rule the lobby keeps to itself; checked by the lobby"
+              }
+            }
+          }
+        },
+        "state_file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "where the home keeps its lobby state (manifest serial, cursor, pins); <store>/lobby-home.json otherwise"
+        }
+      }
     }
   }
 }

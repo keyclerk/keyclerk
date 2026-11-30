@@ -112,7 +112,7 @@ def test_an_ended_edge_is_told_so_signed_and_a_rotated_key_replaces_the_old_one(
     assert call(base, "GET", "/edge/bundle", header=h)[0] == 200
     desk.propose(W(OWNER), {"action": "end_edge_record", "id": "plant-a", "reason": "decommissioned"})
     code, notice = call(base, "GET", "/edge/bundle", header=E.sign_request(new, "plant-a", "GET", "/api/v1/edge/bundle", b""))
-    assert code == 410 and E.unseal(notice, notice["key"], E.ENDED_FORMAT)["reason"] == "decommissioned"
+    assert code == 410 and E.unseal(notice, notice["key"], E.ENDED_FORMAT)["reason"] == "ended"   # a neutral code (0038)
     pins = {"edge": "plant-a", "bundle_key": call(base, "GET", "/edge-key", signed=False)[1]["key"]}
     assert E.verify_ended(notice, pins, E.public_hex(new))[0] == []                 # this node's key: stop and wipe
     assert E.verify_ended(notice, pins, E.public_hex(EDGE_KEY))[0]                  # not the old key's

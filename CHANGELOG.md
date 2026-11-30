@@ -3,6 +3,125 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.31.0 (2026-11-30)
+- A suspension is the person's, not one anchor's: a suspension made on any of a person's anchors holds for all of them,
+  and the person's other anchor is never one of the two who lift it. A suspended person holds no power: their
+  delegations do not let them act, they hold no role in a seat pool, and their approval never counts as a second key.
+- A seat pool whose sponsor the records do not know is refused (it was read as a person of the organisation).
+- Sign-out and partner organisations (#22): when a person signed in through their organisation, the desk's sign-out
+  ended only the home's session, and the organisation's button signed the next person at that browser in as them.
+  A deployment must give every organisation's identity provider its logout URL (the organisation's
+  end_session_endpoint) and allow the return address at the organisation; seam K-broker-logout in
+  docs/specs/keycloak-seams.yaml says how. The walk environment does, and its smoke test checks it.
+- The lobby: a request can be withdrawn only from the email address it was sent from (#27). Before, anyone holding
+  a reference could withdraw the request from any address they controlled. The lobby keeps a keyed tag of the
+  address with each new reference; another address gets the usual answer and no code, or a plain refusal once it has
+  confirmed a code. Homes check too: `keyclerk.lobby.home.withdrawal_applies` compares the addresses, which also
+  covers references made before this release.
+- A desk on the change log now judges N60 (no access past its effective end) and N61 (no change raises a suspended
+  person's access) for every change. Before, when it judged a change on the records the change reaches, it skipped
+  both, and the checking signer does not judge them, so neither was enforced on that store.
+- Engagements, from an adversarial review of the 0.31.0 work: an existing engagement's details change only by an
+  earlier end; until the proposal flow exists only the root makes an engagement, never backdated by more than seven
+  days, and a migrated one ends within twelve months; `engagement_kinds` are fixed once an engagement exists; a
+  rewritten record is judged by N60 and the holds rules as an added one is; the sponsor rule is judged at signing; an
+  engagement's organisation must fit its kind; detail values are validated.
+- Confirmations of migrated engagements are the confirmer's own signed word, by the root or a named approver; nobody
+  suspended confirms or is confirmed; the sponsor rule skipped at migration is judged at confirmation. N61 counts the
+  anchors a change adds and suspended anchors without a person record.
+- The desk's lobby intake keeps every request before it saves the pull's position or acknowledges it, even across a
+  crash, and a request delivered again leaves the kept record as it was. Statuses are queued and published again until
+  the lobby takes them, with no network call under the intake's lock. Texts are checked in bytes; an accepted access
+  request stays open until its access is set up; a data-protection answer is published as "answered", not
+  "approved"; closed requests are minimised after `keep_closed_days`; who decides follows the current settings, and a
+  request nobody decides is flagged; reminders from another address do not count; the lobby's error words never
+  reach the desk's log.
+- The lobby keys its address tags with its routing key, so a rollover of its signing key keeps open requests
+  withdrawable.
+- Holder views and end dates: a broken delegation chain, a link made by someone compromised, and a record's or pool's
+  early end are bounds; a lease's state follows its enforced end and an earlier bound shows as expected; holders read
+  neutral reasons that never reveal another person's dates or a for-cause event.
+- The checking signer judges N60 and N61 itself before it signs (decision 0038 point 14), with the same functions the
+  desk uses (`keyclerk.lifecycle.n60_errors`, `n61_errors`): a record that rests on an engagement and ends after its
+  effective end, or a change that raises a suspended person's access, is refused even when a desk did not judge it.
+- Keycloak 26.8.2 refuses admin API tokens without the `kc-admin-api` client scope; the reconciler now says so on a
+  401 and names the fix (give the scope to the writer and reader clients).
+- The compiled policies are no longer in the public repository: CI, the release and the container image compile them
+  from their sources with the pinned OPA (now 1.23.0, the same module bytes as 1.21.0) and keep each only when it
+  reproduces the hash its `.wasm.build` record names (`python tools/build_policy.py --from-records`).
+- The desk's first pass for clarity and accessibility (a UX review of every page touched in 0.31.0): an approval page
+  shows what the person gets, right by right, and a settled change keeps its page with its answer and who gave the
+  key; ending a delegation says what ends with it; a pool with no free seat says until when; the pool shows when the
+  next list confirmation is due and warns when it ends; naming a deputy asks for confirmation first; the person
+  picker explains why someone is not found (contractors come through a lease or a seat pool); Home lists migrated
+  engagements to confirm, says powers in words and folds the edge officer's anchor away; the sign-in service column
+  says "Not reported yet" instead of "unknown"; Your access shows how long is left and whom to ask; refusing a lobby
+  request asks for words and a confirmation, with a live counter; a new page, Migration to engagements, for the root,
+  the security officer and a viewer; the page no longer glides for people who asked for less motion.
+- Why something happened is no longer kept in the signed records (decision 0038, 0032 point 44): a suspension, an
+  end of any record (a seat's end included) and a raised situation carry a neutral reason code and the salted digest
+  of a note; the note itself is kept outside the log (a file on the signed-YAML store, the `notes` side table on the
+  change log) and can be erased while the record stays. Records written before keep their reason. Grants and
+  revocations written as code keep theirs until the engagements migration.
+- The desk takes in its lobby's requests (#21). With a `lobby` section in its configuration, the desk publishes its
+  entries, pulls its sealed requests every 30 seconds, and keeps each one beside the records (erasable, never in the
+  change log) before the lobby hears it was received. Home, "Needs you", lists data-protection requests first with
+  their legal due date, then access requests and partner reports, each only to the people who decide it: the entry's
+  group managers, the data-protection group, the partner organisation's contact, and the root. Opening a request tells
+  the requester it is being checked; refusing, accepting or marking it done shows on their status page in their
+  language. A partner report from an address outside its organisation's domains is flagged, and no report ends access
+  by itself. A withdrawal applies only from the request's own address.
+- The lobby's status page says a received request waits for someone at the organisation to open it, instead of
+  "Being checked", until the home says otherwise.
+- "Your access" shows a contractor's or visitor's leases too (#24): what each is for, who sponsors it (whom to ask),
+  its state and when it ends. A person outside the organisation with no access is told whom to ask, instead of
+  "You hold no seat and manage none here".
+- Engagement details reach the checking signer (decision 0038 point 4). A desk on the change log hands each
+  engagement's details to the signer with the change; the signer checks them against the digest the log carries,
+  allows an existing engagement's details only to shorten, keeps them in its own side table, and refuses a new record
+  whose engagement's kind may not hold it, is not active at its start, lacks a required sponsor or end, or has no
+  details it can check. The desk judges the same before it proposes.
+- Engagement kinds as signed head data (`engagement_kinds`, decision 0038 point 5): employee, contractor,
+  partner_staff, coordinator and visitor in the example. Hard floors hold whatever the head says: a kind that is not
+  internal always needs an end and never sponsors.
+- The engagement migration (decision 0038 point 26). `GET /engagements/migration` shows, for the root, the security
+  officer and a viewer, which engagements the migration would make: an employee engagement per staff member with live
+  access, a coordinator per pool manager, partner staff per seat holder, one per chain of live leases, each ending
+  within twelve months, staggered. The root makes them in batches (`migrate_engagements`). A migrated engagement
+  starts unconfirmed and gives no power until someone other than its person, the root or a confirmed staff member,
+  confirms it (`confirm_engagement`, a new log record `engagement_confirmations`). Existing records are not changed.
+- A seat holder sees their own access in the desk ("Your access", `GET /me/seats`): what each seat opens, who gave it,
+  whom to ask, when it ends, and a seat that ended in the last 30 days with when and by whom; nothing of the pool.
+- Seat pools (decision 0035 D3): a sponsor gives a partner's account manager a pool of seats in one group, and she
+  gives her own colleagues a seat from the desk, signed in through the broker. A seat above the low class waits for
+  the sponsor's approval of that person; ending a seat ends access at once and the seat cools down; at most the size
+  plus a cap of seats are given in 30 days; deputies she names act in their own name; an unconfirmed list ends every
+  seat's access until it is confirmed. New actions `create_pool`, `assign_seat`, `unassign_seat`, `name_deputy`,
+  `remove_deputy` and `confirm_pool`, a read `GET /seats`, and a "Your seats" view, the only view an external sees.
+- A seat is the one membership an external may hold: the identity policy's "externals come through leases only" now
+  admits a seat given directly in its group, and never through an include.
+- A sponsor creates a pool of seats from the desk (the partner's organisation follows the account manager chosen) and
+  ends it from the pool's page: every seat's access ends with it, and the holder sees the seat as ended.
+- The sponsor rule is policy (decision 0038 point 20): a new entry point `sponsor` in identity.rego decides whether a
+  person may sponsor, from facts the engine gathers. A sponsor holds an active, unsponsored engagement of a kind that
+  may sponsor, is not suspended, is not the person, is not the resource owner, is not sponsored by the person, and
+  holds no engagement in the organisation sponsored for unless it is the home. The desk and the checking signer judge
+  every new engagement by it, together with its kind's needs: a kind the head names, a sponsor where the kind is
+  sponsored, an end where it needs one, within the kind's longest duration.
+- A seat, a lease and a seat pool show the end they will really have, with the reason when an earlier bound decides
+  it (#28): retiring a sponsor's delegation now shows on the holder's "Your access" and on the pool page as the grace
+  end, "because your sponsor's authority ends". `keyclerk.lifecycle` counts a retirement or a revocation for cause of
+  any delegation in the chain, and the sponsor's delegation under a seat pool; before, it read only the delegations'
+  own end dates.
+- An enrolment or rotation of a high-availability edge carries `node2`, `site_key` and `site_pin` through the API
+  (#29, found by a deployment's spare-takeover walk): the API contract refused them before the desk saw them. A request
+  the contract refuses now names the first error by its path and reason instead of echoing the request back cut short.
+- Signing out of the desk now ends the broker session at once: the desk keeps each session's ID token server-side
+  and sends it as `id_token_hint`, so Keycloak no longer asks to confirm (closing that page left the broker session).
+- A logout the broker refuses (HTTP 401 or 403: the writer may not manage users) is now its own run field
+  `logout_refused`, alert and metric `keyclerk_reconcile_logout_refused`, saying why and what to do, instead of a
+  queued logout that only alerted after the retry window while removed people kept their sessions.
+
 ## 0.30.0 (2026-11-29)
 - The approval page describes an edge enrolment or key rotation record by record: the edge, the officer and the
   officer's key, the node's enrolment key and unlock key by the ids `edge_cli` prints, the custodians, the unlock

@@ -28,6 +28,8 @@ KINDS = {"grants": "grant_id", "revocations": "grant_id", "leases": "lease_id", 
          "memberships": "membership_id", "admin_revocations": "revocation_key",   # delegated administration
          "situations": "situation_id", "surge_packages": "package_id", "surge_grants": "surge_id",   # situation levels
          "approvers": "approver_id",                                                                 # decision 0008
+         "engagements": "engagement_id",                                                             # decision 0038
+         "engagement_confirmations": "confirm_id",                                     # 0038 point 26: a migrated one
          "visits": "visit_id", "visit_events": "event_id", "badges": "badge_id",                      # decision 0009
          "accounts": "anchor",                                                                        # decision 0028
          "edges": "edge_id", "person_keys": "key_id", "edge_visit_leases": "lease_id",                 # decision 0014
@@ -35,15 +37,18 @@ KINDS = {"grants": "grant_id", "revocations": "grant_id", "leases": "lease_id", 
          "edge_exclusions": "exclusion_id",                                                             # 0.29
          "edge_unlocks": "unlock_id", "edge_escrows": "escrow_id",                  # 0.29 D3: written by the signer only,
          "edge_escrow_confirms": "confirm_id", "edge_activations": "activation_id",  # so both HA nodes judge alike
-         "custodian_recoveries": "statement"}                                       # 0033 Q6: the recovery's marker
+         "custodian_recoveries": "statement",
+         "seat_pools": "pool_id", "pool_deputies": "deputy_id", "pool_confirmations": "confirm_id"}   # 0035 D3                                       # 0033 Q6: the recovery's marker
 OPTIONAL = ("accounts", "leases", "catalogue", "sod", "groups", "delegations", "memberships", "admin_revocations", "situations",
             "surge_packages", "surge_grants", "approvers", "visits", "visit_events", "badges",
             "edges", "person_keys", "edge_visit_leases", "edge_rotations", "review_decisions", "edge_exclusions",
-            "edge_unlocks", "edge_escrows", "edge_escrow_confirms", "edge_activations", "custodian_recoveries")
+            "edge_unlocks", "edge_escrows", "edge_escrow_confirms", "edge_activations", "custodian_recoveries", "seat_pools", "pool_deputies", "pool_confirmations",
+            "engagements", "engagement_confirmations")
 SIGNER_KINDS = ("edge_unlocks", "edge_escrows", "edge_escrow_confirms", "edge_activations",
                 "custodian_recoveries")                                                         # never from a desk
 HEAD = ("realm", "home", "connected_organisations", "root", "persons", "places", "org_units", "zones", "retired_places",
-        "situation_feeds", "ha", "revision", "approval_proofs", "proposal_proofs", "reviews")   # every top-level kind is in HEAD or KINDS (a test holds it)
+        "situation_feeds", "ha", "revision", "approval_proofs", "proposal_proofs", "reviews",
+        "engagement_kinds")   # every top-level kind is in HEAD or KINDS (a test holds it)
 
 
 class _Plain(yaml.SafeDumper):
@@ -75,7 +80,8 @@ ID_FIELDS = {"grant_id", "anchor", "lease_id", "suspension_id", "entitlement", "
 ANCHOR_FIELDS = {"anchor", "requested_by", "by", "delegate", "coordinator"}
 TIME_FIELDS = {"start", "end", "at", "from", "to", "decided_at", "until", "valid_until", "issued_at", "review_by",
                "prepared_at", "valid_from", "requested_end", "checked_at",
-               "expiry", "contract_end", "opens", "closes", "expected", "unit_since", "received"}   # every date-time in the records schema (a test holds it)
+               "expiry", "contract_end", "opens", "closes", "expected", "unit_since", "received",
+               "agreement_end"}   # every date-time in the records schema (a test holds it)
 
 
 # --- where a person's anchor sits in the records (decision 0028 point 1) --------------------------------------------
@@ -94,6 +100,11 @@ ANCHOR_PATHS: dict[str, tuple[str, ...]] = {
     "groups": ("carries[].by",),
     "delegations": ("delegate", "by", "approved_by[]"),
     "memberships": ("member.anchor", "by", "approved_by[]"),
+    "seat_pools": ("manager", "by"),
+    "pool_deputies": ("anchor", "by"),
+    "engagements": ("person",),                                  # decision 0038: the details hold the rest, beside the log
+    "pool_confirmations": ("by",),
+    "engagement_confirmations": ("by", "approved_by[]"),
     "admin_revocations": ("by",),
     "review_decisions": ("by", "approved_by[]"),
     "edge_exclusions": ("by",),
@@ -288,6 +299,7 @@ KIND_IDS = {"grants": "grant_id", "revocations": "grant_id", "leases": "lease_id
              "sod": "sod_id", "groups": "group_id", "delegations": "delegation_id", "memberships": "membership_id",
              "persons": "person", "situations": "situation_id", "surge_packages": "package_id", "surge_grants": "surge_id",
              "places": "place_id", "org_units": "org_id", "zones": "zone_id", "approvers": "approver_id",
+             "engagements": "engagement_id",
              "visits": "visit_id", "visit_events": "event_id", "badges": "badge_id"}
 
 
@@ -388,6 +400,10 @@ def guard(old: dict, new: dict) -> list[str]:
     return errs
 
 
+ENGAGED = (("memberships", "membership_id"), ("grants", "grant_id"), ("leases", "lease_id"),
+           ("delegations", "delegation_id"), ("seat_pools", "pool_id"), ("pool_deputies", "deputy_id"))   # 0038 N59
+
+
 def _guard_admin(old: dict, new: dict) -> list[str]:
     """Section 23: administrative revocations only grow and never change; a delegation or membership is never deleted
     (it ends by time or revocation), and once retired or revoked it never changes again."""
@@ -402,13 +418,26 @@ def _guard_admin(old: dict, new: dict) -> list[str]:
                       ("review_decisions", "decision_id"), ("edge_exclusions", "exclusion_id"),
                       ("edge_unlocks", "unlock_id"), ("edge_escrows", "escrow_id"),
                       ("edge_escrow_confirms", "confirm_id"), ("edge_activations", "activation_id"),
-                      ("custodian_recoveries", "statement")):
+                      ("custodian_recoveries", "statement"), ("seat_pools", "pool_id"),
+                      ("pool_deputies", "deputy_id"), ("pool_confirmations", "confirm_id"),
+                      ("engagement_confirmations", "confirm_id")):
         now = {r[key]: r for r in new.get(kind, [])}                                # are never deleted or rewritten
         for r in old.get(kind, []):
             if r[key] not in now:
                 errs.append(f"{r[key]}: {kind[:-1].replace('_', ' ')} record deleted")
             elif now[r[key]] != r:
                 errs.append(f"{r[key]}: {kind[:-1].replace('_', ' ')} record changed")
+    now_e = {r["engagement_id"]: r for r in new.get("engagements", [])}       # decision 0038: an engagement stays,
+    for r in old.get("engagements", []):                                        # and its person never changes
+        if r["engagement_id"] not in now_e:
+            errs.append(f"{r['engagement_id']}: engagement record deleted")
+        elif now_e[r["engagement_id"]]["person"] != r["person"]:
+            errs.append(f"{r['engagement_id']}: an engagement's person never changes")
+    for kind, key in ENGAGED:                                                   # N59: named once, at creation, for life
+        now = {r[key]: r for r in new.get(kind, [])}
+        for r in old.get(kind, []):
+            if r[key] in now and now[r[key]].get("engagement") != r.get("engagement"):
+                errs.append(f"{r[key]}: the engagement a record names is set once, when it is made, and never changes")
     ended = {r["id"] for r in old.get("admin_revocations", [])}
     for kind, key in (("delegations", "delegation_id"), ("memberships", "membership_id"), ("approvers", "approver_id")):
         now = {r[key]: r for r in new.get(kind, [])}

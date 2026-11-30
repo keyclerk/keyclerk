@@ -18,6 +18,9 @@ const CALLS = {
   groups: ["GET", "/groups"],
   group: ["GET", "/groups/{group_id}"],
   delegations: ["GET", "/delegations"],
+  seats: ["GET", "/seats"],
+  my_seats: ["GET", "/me/seats"],
+  my_leases: ["GET", "/me/leases"],
   changes: ["GET", "/changes"],
   propose: ["POST", "/changes"],
   preview: ["POST", "/changes/preview"],
@@ -27,6 +30,10 @@ const CALLS = {
   statement: ["GET", "/changes/{change_id}/statement"],
   withdraw: ["POST", "/changes/{change_id}/withdraw"],
   broker: ["GET", "/broker"],
+  lobbyrequests: ["GET", "/lobby/requests"],
+  migration: ["GET", "/engagements/migration"],
+  lobbyopen: ["POST", "/lobby/requests/{reference}/open"],
+  lobbydecide: ["POST", "/lobby/requests/{reference}/decide"],
   mykeys: ["GET", "/me/keys"],
   relay: ["GET", "/relay"],
   relaytake: ["POST", "/relay/{relay_id}/take"],
@@ -258,7 +265,8 @@ function banner(result) {
     lead: visitOnly && result.outcome === "applied" ? h("p", { class: "small" }, "Recorded.") : null })),   // a visit step
     h("button", { class: "close", "aria-label": "Dismiss", on: { click: () => banner(null) } }, "Dismiss"));
   b.hidden = false;
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
 }
 
 async function act(name, params, body) {
@@ -273,23 +281,317 @@ async function act(name, params, body) {
   route();
 }
 
+// --- your seats: a partner's account manager and her deputies (decision 0035 D3) ---------------------------------
+// The view an external sees: her organisation's people and states, nothing of the records around them (12m). Words
+// a person uses (application, seats, access), never ids, revisions or engine words.
+
+const SEAT_STATE = { active: ["Has access", "ok"], ending: ["Ending", "warn"], waiting: ["Waiting for approval", "key"],
+  ended: ["Ended", "neutral"] };
+const timeText = t => t ? new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
+const seatTitle = p => p.application + (p.class !== "low" ? " (" + p.class + ")" : "");
+// times in the desk's words are UTC; a person reads them in their own time
+const localTimes = s => String(s).replace(/\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)\b/g,
+  t => timeText(t) + " " + day(t));
+const seatReasons = rs => (rs || []).map(x => localTimes(plain(x)));
+let SEAT_POOLS = null;
+
+async function seatPools() {
+  SEAT_POOLS = await call("seats");
+  return SEAT_POOLS;
+}
+
+function seatNeeds(p) {
+  const soon = new Date(Date.now() + 14 * 86400000).toISOString();
+  return (p.status === "unconfirmed" || p.confirm_due < soon ? 1 : 0) + p.waiting;
+}
+
+// A sponsor (anyone who may add members to a group) gives a partner's account manager a pool of seats.
+function createPoolForm(people) {
+  const groups = (ME.manages || []).filter(m => (m.powers || []).includes("members")).map(m => m.group);
+  const gsel = h("select", {}, groups.map(g => h("option", { value: g }, g)));
+  const msel = personSelect(people.filter(x => x.kind === "external"), ME.anchor);
+  const size = h("input", { type: "number", min: 1, max: 500, value: 5, inputmode: "numeric" });
+  const title = h("input", { type: "text", maxlength: 80, autocomplete: "off" });
+  const days = daysInput(90);
+  const out = h("div", {});
+  const form = h("form", { novalidate: true, on: { submit: async ev => {
+    ev.preventDefault();
+    if (!msel.value) { formError(form, out, { error: "Choose the partner's account manager", field: msel }); return; }
+    formError(form, out, null);
+    const who = (people.find(x => x.anchor === msel.value) || {}).person || "the manager";
+    const body = { action: "create_pool", group: gsel.value, manager: msel.value, size: Number(size.value),
+      max_seat_days: Number(days.value), ...(title.value.trim() ? { title: title.value.trim() } : {}) };
+    fill(out, h("p", { class: "muted small" }, "Checking..."));
+    try {
+      const r = await call("preview", {}, body);
+      const can = r.outcome !== "refused";
+      fill(out, outcome(can ? { outcome: r.outcome, summary: "" } : { outcome: "refused", reasons: seatReasons(r.reasons), next: r.next },
+        { preview: true, focus: true, title: can ? "Can be done" : "This cannot be done",
+          actions: can ? h("div", { class: "actions" }, h("button", { type: "button", on: { click: () => seatAct(body,
+            "The pool exists. " + who + " can give their colleagues seats now.", "The pool waits for approval.") } },
+            "Create the pool")) : null }));
+    } catch (e) {
+      fill(out, outcome({ outcome: "refused", reasons: seatReasons([e.message]), next: e.next }, { preview: true, focus: true, title: "This cannot be done" }));
+    }
+  } } }, h("div", { class: "fields" },
+    field("Application", gsel, "the group a seat gives; only groups you may add members to"),
+    field("Partner's account manager", msel, "a person of a connected organisation; the pool is for that organisation"),
+    field("Seats", size, "1 to 500"), field("Name the partner sees", title, "optional, such as Media archive"),
+    field("Longest seat in days", days, "at most what your delegation allows")),
+  h("div", { class: "actions" }, h("button", { type: "submit" }, "Check")), out);
+  return form;
+}
+
+async function viewSeats() {
+  const pools = await seatPools();
+  const internal = ME.kind !== "external";
+  const sponsor = internal && (ME.manages || []).some(m => (m.powers || []).includes("members"));
+  let create = null;
+  if (sponsor) {
+    create = h("button", { type: "button" }, "Create a pool");
+    create.addEventListener("click", async () => taskDialog("Create a pool of seats", createPoolForm(await call("people")), create));
+  }
+  if (pools.length === 1 && !sponsor) return viewPool(pools[0].pool_id);
+  return setMain(pageHead(internal ? "Seat pools" : "Your seats", pools.length
+    ? (internal ? "Pools you gave partners' account managers: they give their own colleagues seats inside the size."
+      : "The seats you give your colleagues, per application. They sign in with their own passkey.")
+    : null, create ? headActions(create) : null),
+  pools.length ? table(["Application", "Seats", "Needs you", "Ends"], pools.map(p => [
+    link("#/pool/" + encodeURIComponent(p.pool_id), seatTitle(p)), p.used + " of " + p.size,
+    seatNeeds(p) ? seatNeeds(p) + "" : "Nothing", endsCell(p.ends, p.ends_why)]), "Your seat pools")
+    : empty(internal ? "You have given no pool yet. Create one to let a partner's account manager give seats."
+      : "You manage no seats. If you expected some, ask your contact at the organisation that gave them."));
+}
+
+// A seat holder's own access: what it opens, whom to ask, when it ends. Never "at once" for an end: apps where they
+// are still signed in may keep them until that session expires (seam K-logout-on-removal).
+// Why an access ends earlier than its own date (keyclerk.lifecycle bounds, #28): in the holder's words.
+const WHY_END = { "delegation chain end and grace": "the authority this access rests on ends",
+  "delegation chain revoked": "the authority this access rests on ends", "delegation chain broken":
+  "the authority this access rests on ends", "ended early": "it was ended early", "pool ended early": "the seat pool ends", "pool end": "the seat pool ends",
+  "pool list confirmation": "the seat list was not confirmed in time", "engagement end": "your engagement ends",
+  "sponsor's engagement end and grace": "your sponsorship needs renewing: ask your sponsor", "organisation agreement end":
+  "the agreement with your organisation ends", "contract end": "the contract ends", "proof expiry": "a certificate expires",
+  "requested end": "the end that was asked for", "engagement details erased or altered": "its details were erased" };
+const whyEnd = w => w ? (WHY_END[w] || (/ cap$/.test(w) ? "the longest this kind of access may last"
+  : "a rule of the organisation")) : null;                            // V10: never an internal name
+const endsCell = (t, why, ask) => h("span", {}, day(t) + " (" + rel(t) + ")", why ? h("span", { class: "muted small" },
+  h("br"), "Expected, because " + whyEnd(why)) : null,                   // V5: an earlier bound, not yet enforced
+  ask && t < new Date(Date.now() + 14 * 86400000).toISOString() ? h("span", { class: "small" }, h("br"),
+    "To keep it, ask " + ask + ".") : null);
+const LEASE_STATE = { ...SEAT_STATE, starts: ["Starts later", "neutral"] };
+
+async function viewMyAccess() {
+  const [seats, leases] = await Promise.all([call("my_seats"), call("my_leases")]);
+  const live = seats.filter(s => s.state !== "ended"), ended = seats.filter(s => s.state === "ended");
+  const row = s => {
+    const [word, cls] = s.state === "ending" ? ["Ends soon", "warn"] : SEAT_STATE[s.state] || [s.state, ""];
+    const when = s.state === "waiting" ? "Waiting for " + (s.waiting_for || "the sponsor")
+      : s.state === "ended" ? day(s.ended) + (s.ended_by ? ", by " + s.ended_by : "")
+        : s.until ? endsCell(s.until, s.until_why, s.state === "ending" ? s.ask : null) : "";
+    return [seatTitle(s), s.organisation, s.ask || "", pill(word, cls), when];
+  };
+  const leaseRow = l => {
+    const [word, cls] = l.state === "ending" ? ["Ends soon", "warn"] : LEASE_STATE[l.state] || [l.state, ""];
+    return [l.category[0].toUpperCase() + l.category.slice(1) + (l.sites.length ? " at " + l.sites.join(", ") : ""),
+      "Your sponsor", l.sponsor || "", pill(word, cls),
+      l.state === "ended" ? day(l.until) : endsCell(l.until, l.until_why, l.state === "ending" ? l.sponsor : null)];
+  };
+  const HEADS = ["Access", "Through", "Who to ask", "State", "Ends"], ENDED = ["Access", "Through", "Who to ask", "State", "Ended"];
+  const liveLeases = leases.filter(l => l.state !== "ended"), endedLeases = leases.filter(l => l.state === "ended");
+  const nothing = !live.length && !liveLeases.length;
+  return setMain(pageHead("Your access", nothing ? null
+    : "What you may use here, who to ask about it, and when it ends."),
+  nothing ? empty("You hold no access here now. If you expected some, ask the person who sponsors you or manages your "
+    + "organisation's seats; to ask for access, use the request page your contact at the organisation gave you.") : null,
+  liveLeases.length ? section("Your leases", table(HEADS, liveLeases.map(leaseRow), "Your leases")) : null,
+  live.length ? section("Your seats", table(HEADS, live.map(row), "Your seats")) : null,
+  ended.length || endedLeases.length ? section("Ended recently", h("p", {},
+    "Your access ended in KeyClerk and at the sign-in service. An application where you are still signed in may keep " +
+    "you signed in until that session expires."),
+  endedLeases.length ? table(ENDED, endedLeases.map(leaseRow), "Leases that ended in the last 30 days") : null,
+  ended.length ? table(ENDED, ended.map(row), "Seats that ended in the last 30 days") : null)
+    : null);
+}
+
+async function seatAct(body, okText, waitText) {
+  for (const d of document.querySelectorAll("dialog[open]")) { d.close(); d.remove(); }
+  try {
+    const r = await call("propose", {}, body);
+    banner(r.outcome === "applied" ? { outcome: "applied", summary: okText }
+      : r.outcome === "pending" ? { outcome: "pending", summary: waitText }
+        : { outcome: "refused", summary: "", reasons: seatReasons(r.reasons), next: r.next });
+  } catch (e) {
+    banner({ outcome: "refused", summary: "", reasons: seatReasons([e.message]), next: e.next });
+  }
+  await refreshMe();
+  route();
+}
+
+function giveSeatForm(p) {
+  const sel = personSelect(p.colleagues.map(c => ({ anchor: c.anchor, person: c.name })), ME.anchor,
+    "Nobody of " + p.organisation + " by that name.");
+  const days = daysInput(Math.min(90, p.max_seat_days));
+  days.max = p.max_seat_days;
+  const out = h("div", {});
+  const form = h("form", { novalidate: true, on: { submit: async ev => {
+    ev.preventDefault();
+    if (!sel.value) { formError(form, out, { error: "Choose a colleague from the list", field: sel }); return; }
+    formError(form, out, null);
+    const who = p.colleagues.find(c => c.anchor === sel.value).name;
+    const body = { action: "assign_seat", pool: p.pool_id, anchor: sel.value, days: Number(days.value) };
+    fill(out, h("p", { class: "muted small" }, "Checking..."));
+    try {
+      const r = await call("preview", {}, body);
+      const can = r.outcome !== "refused";
+      fill(out, outcome(can ? { outcome: r.outcome, summary: "" } : { outcome: "refused", reasons: seatReasons(r.reasons), next: r.next },
+        { preview: true, focus: true, title: r.outcome === "applied" ? "Can be done right away" : r.outcome === "pending"
+          ? "Would wait for approval" : "This cannot be done",
+          lead: r.outcome === "pending" ? h("p", { class: "small" }, p.sponsor_name + " approves each person for this application. No answer means no seat.") : null,
+          actions: can ? h("div", { class: "actions" },
+            h("button", { type: "button", on: { click: () => seatAct(body, who + " has a seat. " + who + " signs in with their own passkey.",
+              who + " waits for approval by " + p.sponsor_name + ".") } },
+            r.outcome === "applied" ? "Give " + who + " a seat" : "Ask for approval"),
+            h("button", { type: "button", class: "ghost", on: { click: () => fill(out) } }, "Change something")) : null }));
+    } catch (e) {
+      fill(out, outcome({ outcome: "refused", reasons: seatReasons([e.message]), next: e.next }, { preview: true, focus: true, title: "This cannot be done" }));
+    }
+  } } }, h("div", { class: "fields" }, field("Colleague", sel, p.colleagues.length ? null
+    : "No colleague of " + p.organisation + " is known to the desk yet. Ask " + p.sponsor_name + " to invite them."),
+  field("For how many days", days, daysHint(days, "at most " + p.max_seat_days + " days; it ends by itself"))),
+  h("div", { class: "actions" }, h("button", { type: "submit" }, "Review")));
+  return h("div", {}, form, out);
+}
+
+function deputyForm(p) {
+  const taken = new Set(p.deputies.map(d => d.anchor));
+  const sel = personSelect([...p.colleagues, ...p.holders.filter(x => x.anchor)].filter(c => !taken.has(c.anchor))
+    .map(c => ({ anchor: c.anchor, person: c.name })), ME.anchor, "Nobody of " + p.organisation + " by that name.");
+  const out = h("div", {});
+  const form = h("form", { novalidate: true, on: { submit: ev => {
+    ev.preventDefault();
+    if (!sel.value) { formError(form, out, { error: "Choose a colleague from the list", field: sel }); return; }
+    const who = sel.querySelector("input").value;
+    confirmDialog("Name " + who + " as deputy?", [who + " can give and end seats in their own name.", "They stay a deputy "
+      + "until you remove them or the pool ends on " + day(p.ends) + "."], "Name as deputy").then(ok => {
+      if (ok) seatAct({ action: "name_deputy", pool: p.pool_id, anchor: sel.value }, who + " is your deputy now.", "");
+    });
+  } } }, h("p", { class: "muted small" }, "A deputy gives and ends seats in their own name. They cannot change the pool or name deputies."),
+  h("div", { class: "fields" }, field("Colleague", sel)), h("div", { class: "actions" }, h("button", { type: "submit" }, "Name as deputy")));
+  return h("div", {}, form, out);
+}
+
+async function endSeat(p, x) {
+  if (await confirmDialog("End " + x.name + "'s access now?", ["Access ends at once; open sessions close within minutes.",
+    "This tells " + p.sponsor_name + " that " + x.name + " no longer needs it.",
+    "The seat can be given again after " + (p.cooling_hours || 24) + " hours."], "End access"))
+    seatAct({ action: "unassign_seat", membership_id: x.membership_id }, x.name + "'s access has ended.", "");
+}
+
+async function confirmList(p, opener) {
+  const names = p.holders.filter(x => x.state !== "waiting").map(x => x.name);
+  const close = taskDialog("Confirm the list", h("div", {},
+    h("p", {}, "These people still work for " + p.organisation + " and still need this access:"),
+    names.length ? h("ul", {}, names.map(n => h("li", {}, n))) : empty("Nobody has a seat."),
+    h("p", { class: "muted small" }, "Someone has left? Close this and end their access first."),
+    h("div", { class: "actions" }, h("button", { type: "button", on: { click: () => seatAct({ action: "confirm_pool", pool: p.pool_id },
+      "The list is confirmed.", "") } }, "Confirm the list"))), opener);
+  return close;
+}
+
+async function viewPool(pid) {
+  const pools = SEAT_POOLS && SEAT_POOLS.some(x => x.pool_id === pid) ? SEAT_POOLS : await seatPools();
+  const p = pools.find(x => x.pool_id === pid);
+  const seatsWord = ME.kind === "external" ? "Your seats" : "Seat pools";
+  const crumbs = h("div", { class: "crumbs" }, link("#/seats", seatsWord), " / ", p ? seatTitle(p) : "");
+  if (!p) return setMain(pageHead("Not one of your pools", "It ended, or it is not yours.", crumbs), link("#/seats", "Back to " + seatsWord.toLowerCase(), "button"));
+  const endingNotice = p.ends_why && p.ends < new Date(Date.now() + 30 * 86400000).toISOString()
+    ? h("div", { class: "outcome pending", role: "status" }, h("h3", {}, "This pool ends on " + day(p.ends)),
+      h("p", {}, "Because " + whyEnd(p.ends_why) + "." + (p.role === "manager" ? " Ask your contact at the organisation for a "
+        + "new sponsor before then." : ""))) : null;
+  const lead = p.role === "deputy" ? "You give and end seats as a deputy, in your own name."
+    : p.role === "sponsor" ? "You gave this pool to " + p.organisation + "." : "Your organisation: " + p.organisation + ". Pool ends " + day(p.ends)
+      + (p.ends_why ? ", because " + whyEnd(p.ends_why) + ". Ask your contact at the organisation who sponsors it next" : "") + ".";
+  const give = h("button", { type: "button" }, "Give a seat"), confirmBtn = h("button", { type: "button", class: "secondary" }, "Confirm the list");
+  give.addEventListener("click", () => taskDialog("Give a seat in " + seatTitle(p), giveSeatForm(p), give));
+  confirmBtn.addEventListener("click", () => confirmList(p, confirmBtn));
+  const isTeam = p.role === "manager" || p.role === "deputy";
+  const open = p.status === "ok";
+  const soon = new Date(Date.now() + 14 * 86400000).toISOString();
+  const notice = p.status === "unconfirmed"
+    ? h("div", { class: "outcome refused", role: "alert" }, h("h3", {}, "Your list was due on " + day(p.confirm_due)),
+      h("p", {}, "Everyone's access has ended until you confirm the list. Giving seats resumes once it is confirmed."))
+    : p.confirm_due < soon ? h("div", { class: "outcome pending", role: "status" }, h("h3", {}, "Confirm your list by " + day(p.confirm_due)),
+      h("p", {}, "If you do not, everyone's access ends on " + day(p.access_ends_if_unconfirmed) + ".")) : null;
+  const summary = h("p", {}, p.used + " of " + p.size + " seats used",
+    p.waiting ? ", " + p.waiting + " waiting for approval" : "", p.cooling ? ", " + p.cooling + " cooling down" : "",
+    ", " + p.free + " free.",
+    p.cooling_until ? h("br") : null, p.cooling_until ? "A freed seat can be given again from " + timeText(p.cooling_until) + " " + day(p.cooling_until) + "." : null,
+    h("br"), "Seats given in the last 30 days: " + p.given_30d + " of " + p.give_cap_30d + ".");
+  const rows = p.holders.map(x => {
+    const [word, cls] = SEAT_STATE[x.state] || [x.state, ""];
+    const end = isTeam && x.membership_id ? h("button", { type: "button", class: "ghost sm" }, "End access") : null;
+    if (end) end.addEventListener("click", () => endSeat(p, x));
+    return [x.name || "", x.since ? day(x.since) : "", x.until ? day(x.until) : "", pill(x.state === "ending" ? word + " " + day(x.until) : word, cls), end || ""];
+  });
+  const deputies = p.role === "manager" || p.role === "sponsor" ? section("Deputies",
+    p.deputies.length ? h("ul", { class: "plain" }, p.deputies.map(dp => {
+      const rm = h("button", { type: "button", class: "ghost sm" }, "Remove");
+      rm.addEventListener("click", async () => {
+        if (await confirmDialog("Remove " + dp.name + " as deputy?", [dp.name + " keeps their own seat."], "Remove"))
+          seatAct({ action: "remove_deputy", deputy_id: dp.deputy_id }, dp.name + " is no longer a deputy.", "");
+      });
+      return h("li", {}, dp.name + ", deputy since " + day(dp.since) + " ", rm);
+    })) : empty("No deputies. A deputy can give and end seats when you are away."),
+    p.role === "manager" && open ? (() => { const b = h("button", { type: "button", class: "secondary" }, "Name a deputy");
+      b.addEventListener("click", () => taskDialog("Name a deputy", deputyForm(p), b)); return b; })() : null) : null;
+  let endPool = null;
+  if (p.role === "sponsor" && p.status !== "ended") {
+    endPool = h("button", { type: "button", class: "danger" }, "End this pool");
+    endPool.addEventListener("click", async () => {
+      if (await confirmDialog("End the " + seatTitle(p) + " pool?", [p.used + (p.used === 1 ? " person loses" : " people lose") +
+        " this access now.", "Applications where they are still signed in may keep them signed in until that session expires.",
+        "The pool cannot be reopened; a new pool starts empty."], "End the pool"))
+        seatAct({ action: "end_pool", pool: p.pool_id }, "The " + seatTitle(p) + " pool has ended.", "");
+    });
+  }
+  const noSeat = isTeam && open && p.free === 0 ? h("p", { class: "muted" }, p.cooling_until
+    ? "No free seat until " + timeText(p.cooling_until) + ", " + day(p.cooling_until) + "."
+    : "No free seat. End someone's access, or ask " + p.sponsor_name + " for a bigger pool.")
+    : isTeam && open && p.given_30d >= p.give_cap_30d ? h("p", { class: "muted" }, "You gave the most seats allowed in 30 days ("
+      + p.give_cap_30d + "). Ask " + p.sponsor_name + ".") : null;
+  const canGive = open && !noSeat;
+  return setMain(pageHead(seatTitle(p), lead, crumbs, isTeam ? headActions(canGive ? give : null, confirmBtn)
+    : endPool ? headActions(endPool) : null),
+    notice, endingNotice, noSeat, section("Seats", summary,
+      h("p", { class: "muted small" }, "Next list confirmation due " + day(p.confirm_due) + " (" + rel(p.confirm_due) + ").")),
+    section("People with a seat", rows.length ? table(["Name", "Since", "Until", "State", ""], rows, "People with a seat in " + seatTitle(p))
+      : empty("Nobody has a seat yet. Give a seat to a colleague; they sign in with their own passkey.")),
+    deputies);
+}
+
 // --- the frame --------------------------------------------------------------------------------------------------
 
 async function refreshMe() {
   ME = await call("me");
-  document.getElementById("realm").textContent = ME.realm + " · revision " + ME.revision;
+  document.getElementById("realm").textContent = ME.kind === "external" ? "" : ME.realm + " · revision " + ME.revision;
   // Daily work first; the sign-in service and the API page under More (desk-upgrade.md, shell). A count is part of the
   // link's name: "Approvals, 2 waiting for your key".
-  const tabs = [["#/", "Home"], ["#/changes", "Approvals", ME.waiting_for_me, "waiting for your key"], ["#/groups", "Groups"],
-    ME.viewer || ME.root || (ME.manages || []).length ? ["#/people", "People"] : null, ["#/delegations", "Delegations"],
-    ["#/visits", "Visits", ME.guests_waiting, "guests waiting for you"]].filter(Boolean);
-  const more = [["#/keys", "Your hardware key"], ["#/secrets", "Secrets for you"], ["#/edges", "Edges"],
-    ["#/broker", "Sign-in service"], ["#/api", "API"]];
+  // An external (a partner's account manager or deputy) sees their seats and nothing of the organisation's records.
+  const external = ME.kind === "external";
+  const tabs = external ? [["#/", "Home"], ME.pools ? ["#/access", "Your access"] : null,
+    ME.pools ? ["#/seats", "Your seats"] : null].filter(Boolean)
+    : [["#/", "Home"], ["#/changes", "Approvals", ME.waiting_for_me, "waiting for your key"], ["#/groups", "Groups"],
+      ME.viewer || ME.root || (ME.manages || []).length ? ["#/people", "People"] : null, ["#/delegations", "Delegations"],
+      ["#/visits", "Visits", ME.guests_waiting, "guests waiting for you"], ME.pools ? ["#/seats", "Seat pools"] : null].filter(Boolean);
+  const more = external ? [] : [ME.root || ME.viewer || ME.sees_all ? ["#/migration", "Migration to engagements"] : null,
+    ["#/access", "Your access"], ["#/keys", "Your hardware key"], ["#/secrets", "Secrets for you"], ["#/edges", "Edges"],
+    ["#/broker", "Sign-in service"], ["#/api", "API"]].filter(Boolean);
   const item = ([href, text, n, what]) => h("a", { href }, text, n ? [h("span", { class: "count", "aria-hidden": "true" }, n),
     h("span", { class: "vh" }, ", " + n + " " + what)] : null);
-  const moreMenu = h("details", { class: "more" }, h("summary", {}, "More"), h("div", { class: "menu" }, more.map(item)));
-  moreMenu.addEventListener("click", ev => { if (ev.target.closest("a")) moreMenu.open = false; });
-  moreMenu.addEventListener("keydown", ev => { if (ev.key === "Escape" && moreMenu.open) { moreMenu.open = false; moreMenu.querySelector("summary").focus(); } });
+  const moreMenu = more.length ? h("details", { class: "more" }, h("summary", {}, "More"), h("div", { class: "menu" }, more.map(item))) : null;
+  if (moreMenu) moreMenu.addEventListener("click", ev => { if (ev.target.closest("a")) moreMenu.open = false; });
+  if (moreMenu) moreMenu.addEventListener("keydown", ev => { if (ev.key === "Escape" && moreMenu.open) { moreMenu.open = false; moreMenu.querySelector("summary").focus(); } });
   const menuBtn = h("button", { type: "button", class: "menubtn", "aria-haspopup": "dialog" }, "Menu");
   menuBtn.addEventListener("click", () => {
     const close = h("button", { type: "button", class: "ghost sm" }, "Close");
@@ -318,10 +620,197 @@ async function refreshMe() {
     h("a", { href: "/logout" }, "Sign out")]));
 }
 
+// --- lobby requests (issue #21, decision 0036): what arrived through the lobby, for the people who decide it -----
+// A request is evidence that someone held an email address, nothing more: it never grants, ends or suspends access by
+// itself. Accepting an access request tells the requester it was approved; the access itself is a change, made next.
+
+const ASK_KIND = { access: "Access request", data_protection: "Data-protection request", partner_report: "Partner report" };
+const ASK_STATE = { new: ["Not opened yet", "warn"], open: ["Being checked", "key"], accepted: ["Accepted, access to set up", "key"],
+  refused: ["Refused", "bad"], done: ["Done", "ok"], withdrawn: ["Withdrawn", "neutral"] };
+const RIGHT = { access: "see the data held about them", erasure: "erase their data", rectification: "correct their data",
+  restriction: "restrict the use of their data", objection: "object to the use of their data",
+  portability: "get a copy of their data to take elsewhere" };
+const FLAG = {
+  sender_domain_mismatch: "The sender's address is not at one of this organisation's domains. Anyone can type an "
+    + "organisation's name: check with the organisation's contact before acting on it.",
+  organisation_unknown: "There is no connected organisation by this name. Check who sent it before acting on it.",
+  entry_unknown: "This request came in through an entry the desk's lobby settings do not name.",
+  route_unknown: "No group or contact in the desk's settings decides this request, so only the root sees it. Ask the "
+    + "operator to name one (for a data-protection request: the data-protection group)." };
+const askState = s => { const [w, tone] = ASK_STATE[s] || [s, ""]; return pill(w, "st " + (tone || "neutral")); };
+const askDue = r => r.due ? h("span", { class: r.late ? "late" : null }, r.late ? "Late, was due " + day(r.due) : day(r.due)) : "";
+const LANG = { en: "English", nl: "Dutch", fr: "French" };
+
+async function viewRequests() {
+  const all = await call("lobbyrequests");
+  const rows = k => all.filter(r => r.kind === k).map(r => [
+    link("#/request/" + encodeURIComponent(r.reference), r.about || ASK_KIND[r.kind]),
+    r.entry, stamp(r.received_at), askDue(r),
+    h("span", {}, askState(r.state), r.reminded ? [" ", pill("Reminded", "st warn")] : null,
+      r.flags.length ? [" ", pill("Check the sender", "st bad")] : null)]);
+  const part = (k, title, lead) => {
+    const r = rows(k);
+    return r.length ? section(title + " (" + r.length + ")", lead ? h("p", { class: "muted small" }, lead) : null,
+      table(["request", "entry", "received", "answer due", "state"], r, title)) : null;
+  };
+  const parts = [part("data_protection", "Data-protection requests",
+    "The law sets the answer's date: one month from the request. Answer them first."),
+  part("access", "Access requests"), part("partner_report", "Partner reports",
+    "A report never ends anyone's access by itself: confirm it with the organisation's contact first.")].filter(Boolean);
+  return setMain(pageHead("Requests", "What people asked for through the lobby, for you to decide. The requester follows "
+    + "each one on their status page: opening a request tells them it is being checked."),
+  parts.length ? parts : empty("No request waits for you."));
+}
+
+async function viewRequest(ref) {
+  const crumbs = h("div", { class: "crumbs" }, link("#/requests", "Requests"), " / ", ref);
+  let r;
+  try {
+    r = await call("lobbyopen", { reference: ref });
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    return setMain(pageHead("This request is not yours to see", "It was decided, withdrawn, or another team decides it.",
+      crumbs), link("#/requests", "Back to Requests", "button"));
+  }
+  const f = r.fields || {};
+  const facts = [["Reference", h("code", {}, r.reference)], ["Email address, confirmed by a " + r.method, r.address],
+    ["Entry", r.entry], ["Received", stamp(r.received_at)], ["Answer due", askDue(r) || "No date set"],
+    ["Their language", LANG[r.lang] || r.lang]];
+  if (r.kind === "data_protection" && f.right) facts.splice(1, 0, ["They ask to", RIGHT[f.right] || f.right]);
+  if (r.route.organisation) facts.push(["Organisation", r.route.organisation]);
+  const other = Object.keys(f).filter(k => k !== "right" && k !== "notify").sort();
+  const flags = r.flags.map(x => h("p", { class: "warnline", role: "note" }, FLAG[x] || x));
+  const closed = ["refused", "done", "withdrawn"].includes(r.state);
+  const words = h("textarea", { rows: 3 });
+  const left = h("span", { class: "hint", "aria-live": "polite" });
+  const count = () => {
+    const n = 300 - new TextEncoder().encode(words.value).length;
+    fill(left, n >= 0 ? n + " characters left" : "Too long by " + -n + " characters");
+  };
+  words.addEventListener("input", count);
+  count();
+  const out = h("div", {});
+  const form = h("form", { novalidate: true, on: { submit: ev => ev.preventDefault() } });
+  const decide = async outcome => {
+    if (outcome === "refuse" && !words.value.trim()) {
+      formError(form, out, { error: "Say why you refuse: the requester reads it", field: words });
+      return;
+    }
+    if (outcome === "refuse" && !await confirmDialog("Refuse this request?", ["The requester reads your words on their "
+      + "status page.", "You cannot undo this."], "Refuse")) return;
+    formError(form, out, null);
+    try {
+      await call("lobbydecide", { reference: ref }, { outcome, text: words.value });
+      history.pushState(null, "", "#/requests");                   // no hashchange: the banner stays (UX review 1)
+      await route();
+      banner({ outcome: "applied", summary: { accept: "Accepted", refuse: "Refused", done: "Marked done" }[outcome],
+        message: "The requester sees it on their status page shortly" + (words.value.trim() ? ", with your words." : "."),
+        reasons: [] });
+    } catch (e) {
+      banner({ outcome: e.code === "refused" ? "refused" : "error", summary: "", reasons: [e.message], next: e.next });
+    }
+  };
+  const box = closed ? null : h("section", { class: "section approvebox card" }, h("h2", {}, "Decide"),
+    r.kind === "partner_report" ? h("p", {}, "Check the report with the organisation's contact. If it holds, end the person's "
+      + "access as a change, then mark the report done here.") : null,
+    r.kind === "access" && r.state !== "accepted" ? h("p", {}, "Accepting tells the requester the organisation is setting "
+      + "up their access. Give the access itself as a change, then come back and mark it set up.") : null,
+    r.kind === "access" && r.state === "accepted" ? h("p", {}, "Once the access is set up, mark it so: the requester then "
+      + "reads that it was approved. Refuse it instead if it cannot be given.") : null,
+    r.kind === "data_protection" ? h("p", {}, "Answer by mail as the law requires, then mark it done with a sentence the "
+      + "requester reads on their status page.") : null,
+    (fill(form, h("div", { class: "fields" }, field("Words for the requester, in " + (LANG[r.lang] || r.lang), words,
+      h("span", { class: "hint" }, "Shown on their status page. Required to refuse: say why. ", left), true)),
+    h("div", { class: "actions" }, r.kind === "access" && r.state !== "accepted"
+      ? h("button", { type: "button", on: { click: () => decide("accept") } }, "Accept")
+      : h("button", { type: "button", on: { click: () => decide("done") } }, r.kind === "access" ? "Access is set up" : "Mark done"),
+    h("button", { type: "button", class: "secondary", on: { click: () => decide("refuse") } }, "Refuse"))), form), out);
+  return setMain(pageHead(h("span", {}, ASK_KIND[r.kind], " ", askState(r.state)), r.about || null, crumbs),
+    flags,
+    section("The request", h("dl", { class: "askfacts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
+    other.length ? section("What they wrote", h("dl", { class: "askfacts" }, other.map(k => [h("dt", {}, k), h("dd", { class: "pre" }, f[k])]))) : null,
+    box,
+    section("History", h("ul", {}, r.history.map(x => h("li", {}, stamp(x.at), ": ", x.what)))));
+}
+
+// --- the migration to engagements (decision 0038 point 26): make them in batches, confirm them one at a time -------
+
+const KIND_WORDS = { employee: "Staff", partner_staff: "Partner staff", coordinator: "Partner's account manager",
+  contractor: "Contractor", visitor: "Visitor" };
+const kindWord = k => KIND_WORDS[k] || (k ? k[0].toUpperCase() + k.slice(1).replace(/_/g, " ") : "");
+const orgWord = o => o === "home" ? "Our organisation" : o === "individual" ? "On their own account" : o;
+
+async function viewMigration() {
+  let m;
+  try {
+    m = await call("migration");
+  } catch (e) {
+    if (e.status !== 403) throw e;
+    return setMain(pageHead("Migration to engagements", "This page is for the root, the security officer and a viewer."),
+      link("#/", "Back to Home", "button"));
+  }
+  const parts = [["to make", m.to_make.length], ["to confirm", m.unconfirmed.length],
+    [m.needs_person.length === 1 ? "needs a person record" : "need a person record", m.needs_person.length],
+    ["cannot be made", m.refused.length]].filter(([, n]) => n).map(([w, n]) => n + " " + w);
+  const lead = h("div", {}, h("p", { class: "lead" }, "From this release, each person's access rests on an engagement: who "
+    + "they work for, as what, and until when. This page makes one for everyone who has access today; then someone "
+    + "who knows the person confirms each one. Until it is confirmed, the person keeps the access they have, but cannot "
+    + "sponsor, approve or give a key."), parts.length ? h("p", {}, parts.join(", ") + ".") : null);
+  if (!parts.length) {
+    return setMain(pageHead("Migration to engagements", null), lead,
+      empty("The migration is done: everyone with access has a confirmed engagement."));
+  }
+  const reviewBy = t => t ? day(t) + " (" + rel(t) + ")" : "No date";
+  let make = null;
+  if (ME.root && m.to_make.length) {
+    const n = Math.min(100, m.to_make.length), left = m.to_make.length - n;
+    make = h("button", { type: "button" }, "Make the next " + n);
+    make.addEventListener("click", () => taskDialog("Make engagements", h("div", {},
+      h("p", {}, "This makes " + n + " engagements, unconfirmed. Nobody's access changes."
+        + (left ? " " + left + " more stay for a later batch." : "")),
+      reviewed([], () => ({ action: "migrate_engagements" }))), make));
+  }
+  const confirmRow = u => {
+    if (ME.viewer && !ME.sees_all) return [u.person || "", kindWord(u.kind), orgWord(u.organisation), reviewBy(u.end), ""];
+    if (u.person && u.person === ME.person) return [u.person, kindWord(u.kind), orgWord(u.organisation), reviewBy(u.end),
+      h("span", { class: "muted small" }, "Someone else confirms yours")];
+    const b = h("button", { type: "button", class: "sm" }, "Confirm", h("span", { class: "vh" }, " " + (u.person || "")));
+    b.addEventListener("click", async () => {
+      if (await confirmDialog("Confirm " + u.person + " as " + kindWord(u.kind).toLowerCase() + " for "
+        + orgWord(u.organisation) + "?", ["You confirm that " + u.person + " still works here in this role.",
+        "From now on they can sponsor, approve and give keys as their role allows.", "Review by " + day(u.end) + "."], "Confirm"))
+        act("propose", {}, { action: "confirm_engagement", engagement: u.engagement });
+    });
+    return [u.person || "", kindWord(u.kind), orgWord(u.organisation), reviewBy(u.end), b];
+  };
+  const refs = ids => h("details", { class: "small" }, h("summary", {}, "References for the operator"), ids.join(", "));
+  return setMain(pageHead("Migration to engagements", null, make ? headActions(make) : null), lead,
+    m.unconfirmed.length ? section("To confirm (" + m.unconfirmed.length + ")",
+      h("p", { class: "muted small" }, "Confirm only someone you know still works here in this role. Someone who has "
+        + "left: do not confirm; end their access instead. The upgrade to 0.32.0 waits until every one is confirmed."),
+      table(["Person", "Works as", "For", "Review by", ""], m.unconfirmed.map(confirmRow), "Engagements to confirm")) : null,
+    m.to_make.length ? section("To make (" + m.to_make.length + ")",
+      h("p", { class: "muted small" }, "These people have access today and no engagement yet. Making them changes nobody's access."),
+      table(["Person", "Works as", "For", "Review by", "Keeps"], m.to_make.map(r => [r.person, kindWord(r.kind),
+        orgWord(r.organisation), reviewBy(r.end), h("span", {}, r.keeps.length + (r.keeps.length === 1 ? " record" : " records"),
+          refs(r.keeps))]), "Engagements to make"),
+      h("p", { class: "muted small" }, "Reviews are spread over the next twelve months, so they do not all fall due at once.")) : null,
+    m.needs_person.length ? section("Need a person record first (" + m.needs_person.length + ")",
+      h("p", { class: "muted small" }, "These lease holders are not in the people records, so they get no engagement. Ask "
+        + "the operator to add them, then come back."),
+      table(["Sign-in name", "Leases"], m.needs_person.map(x => [x.anchor, h("span", {}, x.leases.length
+        + (x.leases.length === 1 ? " lease" : " leases"), refs(x.leases))]), "Lease holders without a person record")) : null,
+    m.refused.length ? section("Cannot be made (" + m.refused.length + ")",
+      h("p", { class: "muted small" }, "The desk cannot make these as they stand. Each line says what is missing."),
+      table(["What is missing"], m.refused.map(x => [h("span", {}, x.why, refs([x.lease]))]), "What cannot be made")) : null);
+}
+
 // --- my desk ----------------------------------------------------------------------------------------------------
 
 async function viewDesk() {
-  const changes = await call("changes");
+  if (ME.kind === "external") return ME.pools ? viewSeats() : viewMyAccess();     // #24: leases too, or how to ask
+  const [changes, asks, mig] = await Promise.all([call("changes"), call("lobbyrequests").catch(() => []),
+    ME.root || ME.sees_all ? call("migration").catch(() => null) : null]);
   const mine = changes.pending.filter(c => c.can_approve);
   const role = ME.root ? "You hold the root trust role: you manage every group and delegate from the top."
     : ME.delegations.length ? "What you may do comes from the delegations you hold, each a chain back to the root."
@@ -332,8 +821,17 @@ async function viewDesk() {
   const ending = ME.delegations.filter(d => d.end && d.end < soon && d.status === "active");
   const need = (n, label, href, sample) => n ? h("div", { class: "need" }, h("a", { href, class: "needlink" }, label + " (" + n + ")"),
     sample ? h("span", { class: "muted small" }, sample) : null) : null;
+  // lobby requests (issue #21): data-protection first, with its legal due date, then access requests and partner reports
+  const ask = k => asks.filter(r => r.kind === k);
+  const dueText = r => r && r.due ? (r.late ? "Late: was due " : "Due ") + day(r.due) : "";
   const needs = [
+    need(ask("data_protection").length, "Data-protection requests to answer", "#/requests", dueText(ask("data_protection")[0])),
+    need(ask("access").length, "Access requests to decide", "#/requests",
+      ask("access")[0] && [ask("access")[0].about, dueText(ask("access")[0])].filter(Boolean).join(", ")),
     need(mine.length, "Waiting for your key", "#/changes", mine[0] && mine[0].summary + (mine[0].actor_name ? ", by " + mine[0].actor_name : "")),
+    need(ask("partner_report").length, "Partner reports to check", "#/requests", ask("partner_report")[0] && ask("partner_report")[0].about),
+    mig ? need(mig.unconfirmed.length, "Migrated engagements to confirm", "#/migration",
+      mig.unconfirmed[0] && mig.unconfirmed[0].person + ", " + kindWord(mig.unconfirmed[0].kind)) : null,
     need(proposed.length, "Your proposals waiting", "#/changes/mine", proposed[0] && proposed[0].summary),
     need(ending.length, "Your delegations ending within 14 days", "#/delegations", ending[0] && ending[0].group + " on " + day(ending[0].end)),
   ].filter(Boolean);
@@ -342,7 +840,9 @@ async function viewDesk() {
     section("Needs you", needs.length ? h("div", { class: "card needs" }, needs) : empty("Nothing needs you now.")),
     h("div", { class: "cols" },
       section("Groups you manage (" + ME.manages.length + ")", ME.manages.length ? h("div", { class: "card tree" }, ME.manages.map(m =>
-        h("div", { class: "row" }, groupLink(m.group), h("span", { class: "right" }, powers(m.powers)))))
+        h("div", { class: "row" }, groupLink(m.group), h("span", { class: "right muted small" }, "You may "
+          + (m.powers.length >= Object.keys(POWER_WORDS).length ? "do everything here"
+            : m.powers.map(p => POWER_WORDS[p] || p).join(", "))))))
         : empty("You manage no group. Someone who manages one can delegate to you.")),
       section("Your rights, and where they come from (" + ME.entitlements.length + ")", ME.entitlements.length ? h("div", { class: "card tree" }, ME.entitlements.map(e =>
         h("div", { class: "row" }, h("code", {}, e.entitlement),
@@ -350,8 +850,9 @@ async function viewDesk() {
         : empty("No rights come to you through groups."))),
     ME.delegations.length ? section("Delegations you hold (" + ME.delegations.length + ")", delegationList(ME.delegations)) : null,
     // U-22: your own anchor, which an edge officer names in edge_cli statement; People is the root's page
-    ME.anchor ? section("Your anchor", h("p", { class: "small" }, "How the records name you. An edge officer gives it to ",
-      h("code", {}, "edge_cli statement --officer"), ". ", h("code", {}, ME.anchor), " ", copyButton(ME.anchor))) : null);
+    ME.anchor ? h("details", { class: "small section" }, h("summary", {}, "For an edge officer: how the records name you"),
+      h("p", { class: "small" }, "An edge officer gives it to ", h("code", {}, "edge_cli statement --officer"), ". ",
+        h("code", {}, ME.anchor), " ", copyButton(ME.anchor))) : null);
 }
 
 // --- delegations ------------------------------------------------------------------------------------------------
@@ -372,13 +873,17 @@ function delegationList(list) {
 
 function endDelegation(d) {
   const n = d.impact.delegations.length, m = d.impact.memberships.length;
-  const b = h("button", { type: "button", class: "quiet sm" }, "End...");
+  const b = h("button", { type: "button", class: "quiet sm" }, "End this delegation");
   b.addEventListener("click", () => {
-    const mode = h("select", {}, h("option", { value: "retire" }, "retire (orderly, with a grace period)"),
-      h("option", { value: "revoke" }, "revoke (for cause: voids what was done since)"));
+    const mode = h("select", {}, h("option", { value: "retire" }, "Retire: an orderly end, with a grace period"),
+      h("option", { value: "revoke" }, "Revoke: for cause; it undoes what they did since"));
     const reason = h("input", { maxlength: 300, placeholder: "kept in the records" });
-    const impact = n || m ? h("p", { class: "small warn" }, n + " delegation" + (n === 1 ? "" : "s") + " below it and " + m + " membership"
-      + (m === 1 ? "" : "s") + " made under it end too.") : null;
+    const impact = h("div", { class: "warnline", role: "note" }, h("b", {}, "What ends with it"), h("ul", {},
+      h("li", {}, n + " delegation" + (n === 1 ? "" : "s") + " below it, and " + m + " membership" + (m === 1 ? "" : "s")
+        + " made under them."),
+      h("li", {}, "Seat pools and leases this person sponsors end at the end of the grace period, and so do the seats in "
+        + "those pools."),
+      h("li", {}, "The managers of those pools see the new end date and are asked to find a new sponsor.")));
     taskDialog("End " + (d.delegate_name || d.delegate) + "'s delegation over " + d.group + "?", h("div", {}, impact,
       reviewed([field("How", mode), field("Why", reason, "required; kept in the records", true)],
         () => reason.value.trim().length < 3 ? { error: "Say why (at least 3 characters)", field: reason }
@@ -433,19 +938,22 @@ async function viewGroup(gid) {
   if (g.my_powers.length) parts[0].querySelector(".titlerow").appendChild(headActions(actionPanel(g, ppl.filter(p => p.kind === "tenant"), groups)));
   parts.push(section("Members (" + g.effective_members.length + ")",
     h("p", { class: "muted small" }, "Everyone who is in this group, directly or through a nested group: this is what the sign-in service holds."),
-    g.effective_members.length ? table(["person", "how", "in the sign-in service"], g.effective_members.map(m =>
+    g.effective_members.length && g.effective_members.every(m => m.in_broker === null)
+      ? h("p", { class: "muted small" }, "The sign-in service has not reported its members to the desk yet, so the last "
+        + "column cannot say. It fills in after the next report; ask the operator if it stays empty.") : null,
+    g.effective_members.length ? table(["Person", "How", "In the sign-in service"], g.effective_members.map(m =>
       [personLink(m.anchor, m.name), m.paths.map(p => h("div", {}, how(p, g.group_id))),
-        m.in_broker === null ? h("span", { class: "muted" }, "unknown") : m.in_broker ? pill("yes", "ok") : pill("within a minute", "warn")]))
+        m.in_broker === null ? h("span", { class: "muted" }, "Not reported yet") : m.in_broker ? pill("Yes", "ok") : pill("Within a minute", "warn")]))
       : empty("Nobody is in this group yet.")));
   parts.push(section("Memberships made here",
-    g.memberships.length ? table(["member", "added by", "from", "until", "state", ""], g.memberships.map(m =>
+    g.memberships.length ? table(["Member", "Added by", "From", "Until", "State", ""], g.memberships.map(m =>
       [m.kind === "group" ? h("span", {}, "the group ", groupLink(m.member))
         : m.kind === "rule" ? h("span", { title: "everyone the rule on this attribute matches" }, "people whose ", h("code", {}, m.member), " matches a rule")
           : who(m.member, m.member_name),
         h("span", { title: "under " + m.chain.join(" < ") }, who(m.by, m.by_name)), when(m.start),
         h("span", {}, when(m.end), h("div", { class: "tiny muted" }, rel(m.end))), grantStatus(m.status),
         m.can_end ? endMembership(m) : null])) : empty("No membership was made here.")));
-  parts.push(section("Who manages it", table(["person", "through", "over", "powers", "state"], g.managers.map(m =>
+  parts.push(section("Who manages it", table(["Person", "Through", "Over", "Powers", "State"], g.managers.map(m =>
     [who(m.anchor, m.name), m.delegation_id === "root" ? "the root" : idTag(m.delegation_id),
       m.over === "everything" ? "everything" : groupLink(m.over), powers(m.powers), grantStatus(m.status)]))));
   if (g.effective_members.some(m => m.in_broker === false)) {
@@ -562,7 +1070,7 @@ function field(label, input, hint, wide) {
 
 // A person picker (WAI-ARIA APG combobox, list autocomplete): type to filter, arrows to move, Enter to choose.
 // The element carries .value (the chosen anchor) like the select it replaces.
-function personSelect(list, exclude) {
+function personSelect(list, exclude, emptyText) {
   const people = [...list].filter(p => p.anchor !== exclude).sort((a, b) => a.person.localeCompare(b.person));
   const id = "pp" + (++FIELD_N);
   const input = h("input", { type: "text", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
@@ -577,7 +1085,7 @@ function personSelect(list, exclude) {
     active = Math.min(active, shown.length - 1);
     fill(listbox, shown.length ? shown.map((p, i) => h("li", { role: "option", id: id + "-o" + i, "aria-selected": i === active ? "true" : "false",
       class: i === active ? "on" : null, on: { mousedown: ev => { ev.preventDefault(); pick(i); } } }, p.person,
-      h("span", { class: "muted small" }, " " + p.anchor))) : h("li", { class: "muted small" }, "nobody by that name"));
+      h("span", { class: "muted small" }, " " + p.anchor))) : h("li", { class: "muted small" }, emptyText || "Nobody by that name."));
     listbox.hidden = false;
     input.setAttribute("aria-expanded", "true");
     if (active >= 0) input.setAttribute("aria-activedescendant", id + "-o" + active); else input.removeAttribute("aria-activedescendant");
@@ -616,8 +1124,9 @@ function daysHint(input, text) {
 }
 
 function addMemberForm(g, tenants) {
-  const sel = personSelect(tenants, ME.anchor), days = daysInput(30);
-  return reviewed([field("Person", sel), field("For how many days", days, daysHint(days, "it ends by itself; your delegation sets the maximum"))],
+  const sel = personSelect(tenants, ME.anchor, "Nobody on your staff by that name. Contractors and partner staff get "
+    + "access through a lease or a seat pool, not a group."), days = daysInput(30);
+  return reviewed([field("Person", sel, "Your own staff only."), field("For how many days", days, daysHint(days, "it ends by itself; your delegation sets the maximum"))],
     () => !sel.value ? { error: "Choose a person from the list", field: sel }
       : { action: "add_member", group: g.group_id, anchor: sel.value, days: Number(days.value) },
     "Add someone to " + g.group_id + ". They get what the group carries.");
@@ -708,8 +1217,17 @@ async function viewChange(cid) {
   const crumbs = h("div", { class: "crumbs" }, link("#/changes", "Approvals"), " / ", cid);
   if (!c) {
     const done = all.log.find(e => e.change_id === cid);
-    return setMain(pageHead("This change no longer waits", done ? "It was " + (STATUS[done.outcome] || [done.outcome])[0].toLowerCase() + "."
-      : "It was settled, withdrawn, or it is not yours to see.", crumbs), link("#/changes", "Back to Approvals", "button"));
+    if (!done) return setMain(pageHead("This change no longer waits", "It was settled, withdrawn, or it is not yours to see.",
+      crumbs), link("#/changes", "Back to Approvals", "button"));
+    const reasons = (done.reasons || []).filter(Boolean);
+    return setMain(pageHead(h("span", {}, done.summary || done.action || cid, " ", status(done.outcome)),
+      done.actor ? h("span", {}, "Proposed by ", who(done.actor, done.actor_name), ".") : null, crumbs),
+    section("What happened", h("dl", { class: "askfacts" },
+      h("dt", {}, "Answer"), h("dd", {}, (STATUS[done.outcome] || [done.outcome])[0] + ", " + stamp(done.at),
+        done.outcome === "refused" && reasons.length ? h("div", { class: "small" }, plain(reasons[0])) : null),
+      h("dt", {}, "Key given"), h("dd", {}, done.approver_name || done.approved_by || "No key was needed"))),
+    h("div", { class: "actions" }, link("#/changes", "Back to Approvals", "button"),
+      link("#/changes/history", "See it in History", "button secondary")));
   }
   const st = (c.can_approve || c.can_sign) && ME.approval_sign_in ? await call("statement", { change_id: cid }).catch(() => null) : null;
   // a high-risk change carries its proposer's own signature too (decision 0015): the same fresh sign-in, for your own change
@@ -738,11 +1256,22 @@ async function viewChange(cid) {
       h("button", { on: { click: () => approve(cid) } }, ME.approval_sign_in ? "Approve and sign in" : "Approve"),
       ME.approval_sign_in ? h("button", { class: "secondary", on: { click: () => approveOnPhone(cid) } }, "Approve on my phone") : null),
     passkeyHint()) : null;
+  const gids = [...new Set((c.what || []).filter(l => l.kind === "membership" && l.group).map(l => l.group))];
+  const groups = await Promise.all(gids.map(gid => call("group", { group_id: gid }).catch(() => null)));
+  const gets = (c.what || []).filter(l => l.kind === "membership" && l.group).map(l => {
+    const g = groups[gids.indexOf(l.group)];
+    if (!g) return null;                          // a group the approver may not read: no line, never a placeholder
+    const name = l.member_name || l.member || "They";
+    return h("li", {}, g.carries.length ? [name + " gets ", g.carries.map((x, i) => [i ? " " : "", pill(x)]),
+      ", through " + l.group + " (" + (RISK_WORDS[g.effective_risk] || g.effective_risk) + ")."]
+      : name + " gets no rights from " + l.group + ".");
+  }).filter(Boolean);
   return setMain(pageHead(h("span", {}, c.summary, " ", c.expired ? status("expired") : status("pending")),
     h("span", {}, "Proposed by ", who(c.actor, c.actor_name), ", ", stamp(c.at), "."), crumbs,
     c.can_withdraw ? headActions(h("button", { type: "button", class: "ghost", on: { click: () => withdraw(c) } }, "Withdraw")) : null),
-    section("What it changes", rows.length ? table(["", "who", "group and class", "from - until", "under", ""], rows, "What it changes")
+    section("What it changes", rows.length ? table(["", "Who", "Group and class", "From - until", "Under", ""], rows, "What it changes")
       : empty("The desk could not describe it record by record.")),
+    gets.length ? section("What they get", h("ul", { class: "plain" }, gets)) : null,
     section("Why it waits", h("ul", {}, (c.needs && c.needs.length ? c.needs : c.reasons.map(plain)).map(n => h("li", {}, n)))),
     section("Keys", h("p", {}, c.approvals.length ? ["Given by ", (c.approval_names || []).map((n, i) => [i ? ", " : "", n || c.approvals[i]]), "."]
       : "No key given yet."),
@@ -759,6 +1288,7 @@ async function approve(cid) {
   if (!ME.approval_sign_in) return act("approve", { change_id: cid });
   try {                                   // a POST with the CSRF token starts it; the broker's sign-in signs the change
     const r = await call("approvalsignin", { change_id: cid });
+    try { sessionStorage.setItem("kc-approved", cid); } catch (e) { /* the page still works without it */ }
     if (/^https?:\/\//.test(r.redirect)) location.assign(r.redirect);
   } catch (e) {
     banner({ outcome: "error", summary: "", reasons: [e.message], next: e.next });
@@ -795,6 +1325,9 @@ function passkeyHint() {
 async function viewChanges(done) {
   if (["applied", "pending", "refused"].includes(done)) {
     banner({ outcome: done, summary: "Your approval", reasons: [] });
+    let back = null;
+    try { back = sessionStorage.getItem("kc-approved"); sessionStorage.removeItem("kc-approved"); } catch (e) { back = null; }
+    if (back) { history.replaceState(null, "", "#/change/" + encodeURIComponent(back)); return viewChange(back); }
     history.replaceState(null, "", "#/changes");
     done = undefined;
   }
@@ -1981,8 +2514,8 @@ async function route() {
     }
     if (!ME) await refreshMe();
     else refreshNav();
-    const views = { "": viewDesk, groups: viewGroups, group: viewGroup, delegations: viewDelegations,
-      changes: viewChanges, change: viewChange, keys: viewKeys, secrets: viewSecrets, edges: viewEdges, people: viewPeople, person: viewPerson, graph: viewGraph, tree: viewTree, visits: viewVisits, visit: viewVisit, broker: viewBroker, api: viewApi };
+    const views = { "": viewDesk, seats: viewSeats, access: viewMyAccess, pool: viewPool, groups: viewGroups, group: viewGroup, delegations: viewDelegations,
+      changes: viewChanges, change: viewChange, requests: viewRequests, request: viewRequest, migration: viewMigration, keys: viewKeys, secrets: viewSecrets, edges: viewEdges, people: viewPeople, person: viewPerson, graph: viewGraph, tree: viewTree, visits: viewVisits, visit: viewVisit, broker: viewBroker, api: viewApi };
     const out = await (views[view] || viewDesk)(arg ? decodeURIComponent(arg) : undefined);
     if (id === ROUTE_ID && out) {
       show(out.render);
@@ -2009,7 +2542,7 @@ async function route() {
 function refreshNav() {
   const here = location.hash || "#/";
   const hereView = (here.match(/^#\/([a-z]*)/) || [])[1] || "";
-  const viewOf = { group: "groups", tree: "delegations", visit: "visits", change: "changes", person: ME && (ME.viewer || ME.root || (ME.manages || []).length) ? "people" : "",
+  const viewOf = { request: "requests", pool: "seats", group: "groups", tree: "delegations", visit: "visits", change: "changes", person: ME && (ME.viewer || ME.root || (ME.manages || []).length) ? "people" : "",
     graph: ME && (ME.viewer || ME.root || (ME.manages || []).length) ? "people" : "" };
   for (const a of document.querySelectorAll("#nav a, dialog.navmenu a")) {
     const href = a.getAttribute("href");

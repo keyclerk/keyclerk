@@ -19,7 +19,7 @@ LEAKS = {
     "process wording": "found in the " + "red" + " team",
     "private host": "pushed to " + "gitlab" + ".com/x/y",
     "local path": "C:" + "\\" + "Users" + "\\" + "x",
-    "e-mail": "mail " + "someone" + "@" + "example.org",
+    "e-mail": "mail " + "someone" + "@" + "corp.be",    # a real-looking domain: reserved example names pass
     "private key": "-----BEGIN " + "PRIVATE KEY-----",
     "token": "glpat" + "-" + "a" * 24,
 }
@@ -98,6 +98,26 @@ def test_the_compiled_policies_carry_no_build_path():
     """tools/build_policy.py builds from the policy folder by file name: a module names its source, nothing more."""
     for f in sorted((ROOT / "keyclerk" / "policy").glob("*.wasm")):
         assert not G.scan_binary(f.name, f.read_bytes(), []), f.name
+
+
+def test_a_workflow_pinned_by_its_tag_is_not_an_address_but_an_address_still_is():
+    hits = G.scan_text("w.yml", "uses: slsa-framework/slsa-github-generator/.github/workflows/"
+                                "generator_generic_slsa3.yml@v2.1.0\n", [])
+    assert not any("e-mail" in h for h in hits)
+    address = "someone" + "@" + "corp.be"                # built, so this file holds no address itself
+    assert any("e-mail" in h for h in G.scan_text("x.md", f"write to {address}\n", []))
+
+
+def test_reserved_example_names_and_key_types_are_not_addresses_but_real_ones_are():
+    """RFC 2606 / RFC 6761 reserve example.org, example.com, example.net and *.example, *.test, *.invalid, *.localhost:
+    an address there can belong to no one. Look-alikes such as example.be or exemple.be are real domains."""
+    at = "@"
+    for ok in ("ann" + at + "example.org", "k" + at + "acme.example", "x" + at + "lobby.test", "y" + at + "a.invalid",
+               "sk-ssh-ed25519" + at + "openssh.com"):
+        assert not any("e-mail" in h for h in G.scan_text("x.md", f"send to {ok}\n", [])), ok
+    for bad in ("ann" + at + "example.be", "jean" + at + "exemple.be", "piet" + at + "voorbeeld.be",
+                "ann" + at + "example.org.attacker.net"):
+        assert any("e-mail" in h for h in G.scan_text("x.md", f"send to {bad}\n", [])), bad
 
 
 def test_an_openssh_key_type_is_not_an_address_but_an_address_still_is():

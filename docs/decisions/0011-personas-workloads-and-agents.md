@@ -52,3 +52,7 @@ The strongest case against: two accounts are friction, and people work around fr
 - A new compiled policy decides personas and agents (identity.rego), like every KeyClerk rule.
 - The demo tenant gets a sysadmin with a daily and an admin persona, two workloads, two agents directed by a workload and
   a personal assistant agent directed by an employee.
+
+> Amended by 0035 point 12p (2026-11-28): an external comes through a lease, or through a seat in a sponsor's pool,
+> which is the one membership an external holds; it is given directly in the pool's group and never reaches further
+> through an include (`keyclerk/policy/identity.rego`).

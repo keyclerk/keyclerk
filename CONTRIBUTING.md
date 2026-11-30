@@ -13,8 +13,10 @@ the template (`.github/pull_request_template.md`).
 
 ## What every change carries
 - **A test for what it changes.** New behaviour, a new refusal or a fixed bug comes with a test that fails without
-  it. The whole suite stays green: `python -m pytest`, and the policies' own tests, `opa test keyclerk/policy/`, with
-  `python tools/build_policy.py --check` showing the compiled policies match their sources.
+  it. The whole suite stays green: `python -m pytest`, and the policies' own tests, `opa test keyclerk/policy/`. The
+  compiled policies are not in the repository: `python tools/build_policy.py --from-records` compiles them with OPA
+  (the version `tools/fetch_opa.py` pins) and keeps each only when it reproduces the hash its `.wasm.build` record
+  names; after changing a `.rego`, `python tools/build_policy.py` writes new modules and records.
 - **Intent in a decision record.** A change of what the engine does or promises starts as a decision record in
   `docs/decisions/`, in the shape of the records there; a change that builds what a record says links to it. A record
   is amended, never rewritten.

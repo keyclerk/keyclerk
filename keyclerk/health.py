@@ -198,6 +198,13 @@ def register_gauges(desk, readiness: Readiness) -> None:
         return 1.0 if (r.get("error") or r.get("refused")) else 0.0
     metrics.gauge_fn("keyclerk_reconcile_failed", failed)
 
+    def logout_refused():
+        r = _last_run(desk)
+        if r is None:
+            raise LookupError("no reconciler run")
+        return float(r.get("logout_refused") or 0)
+    metrics.gauge_fn("keyclerk_reconcile_logout_refused", logout_refused)
+
     def silent():
         doc = desk.store.load()
         return sum(1 for e in doc.get("edges", []) if desk.edge_store.state(e["edge_id"]).get("silent"))

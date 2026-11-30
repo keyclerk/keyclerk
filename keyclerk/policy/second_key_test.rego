@@ -52,3 +52,10 @@ test_the_root_an_external_the_chain_the_actor_and_the_tainted_never_count if {
 		second_key.decision.counting == [] with input as inp(c, "warn")
 	}
 }
+
+test_a_suspended_person_never_counts if {
+	c := {"anchor": "x", "kind": "tenant", "actor": false, "member": false, "root": false, "in_chain": false,
+		"tainted": false, "officer": true, "named": false, "manager": false, "suspended": true}
+	not second_key.counts(c, {})
+	"suspended: a suspended person holds no power" in second_key.reasons(c, {})
+}

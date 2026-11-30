@@ -71,14 +71,57 @@ S = {
         "impact": obj({"delegations": arr(ID), "memberships": arr(ID)})}),
     "Me": obj({
         "anchor": NULLS(ANCHOR), "name": NULLS(TEXT), "person": NULLS(TEXT), "kind": NULLS(TEXT), "roles": arr(ID, 64),
-        "viewer": {"type": "boolean"}, "root": {"type": "boolean"}, "realm": ID, "revision": {"type": "integer"},
+        "viewer": {"type": "boolean"}, "root": {"type": "boolean"},
+        "sees_all": d({"type": "boolean"}, "the root or the security officer: sees every record"),
+        "realm": ID, "revision": {"type": "integer"},
         "delegations": arr(ref("Delegation")), "manages": arr(obj({"group": ID, "powers": arr(POWER, 5)})),
         "entitlements": arr(ref("Entitlement")), "waiting_for_me": {"type": "integer"},
         "guests_waiting": d({"type": "integer"}, "arrived guests you host or organise and still have to acknowledge or confirm"),
+        "pools": d({"type": "integer"}, "seat pools you manage, deputise for or sponsor (decision 0035 D3)"),
+        "seats": d({"type": "integer"}, "seats you hold now in a partner's pool (decision 0035 D3)"),
         "csrf": NULLS({"type": "string", "maxLength": 64}),
         "approval_sign_in": d({"type": "boolean"}, "true: approving means signing in again at the broker (decision 0006)"),
         "account_url": NULLS(d({"type": "string", "pattern": "^https?://", "maxLength": 2048},
                                "where a person manages how they sign in, such as registering a passkey"))}),
+    "SeatPool": obj({
+        "pool_id": ID, "role": {"enum": ["manager", "deputy", "sponsor"]},
+        "application": d(TEXT, "the application's name as the sponsor gave it"), "class": RISK,
+        "organisation": d(TEXT, "the partner organisation the seats are for"),
+        "sponsor_name": d(NULLS(TEXT), "who gave the pool, for asking"), "size": {"type": "integer"},
+        "status": d({"enum": ["ok", "ended", "not_yet", "unconfirmed"]}, "unconfirmed: the list is past its due date "
+                    "and grace, and every seat's access has ended until it is confirmed"),
+        "ends": d(TIME, "when the pool ends as things stand: its own end, or earlier when its sponsor's delegation ends"),
+        "ends_why": d(NULLS(TEXT), "why it ends before its own end (keyclerk.lifecycle), or null"),
+        "max_seat_days": {"type": "integer"},
+        "needs_approval": d({"type": "boolean"}, "a class above low: each seat waits for the sponsor's approval"),
+        "used": {"type": "integer"}, "waiting": {"type": "integer"}, "free": {"type": "integer"},
+        "cooling": {"type": "integer"}, "cooling_until": NULLS(TIME),
+        "given_30d": {"type": "integer"}, "give_cap_30d": {"type": "integer"},
+        "confirm_due": TIME, "access_ends_if_unconfirmed": TIME,
+        "holders": arr(obj({"membership_id": NULLS(ID), "anchor": NULLS(ANCHOR), "name": NULLS(TEXT),
+                            "since": NULLS(TIME), "until": NULLS(TIME),
+                            "state": {"enum": ["active", "ending", "waiting"]}}), 500),
+        "colleagues": d(arr(obj({"anchor": ANCHOR, "name": TEXT}), 2000),
+                        "colleagues of the organisation known to the desk, without a seat in this pool"),
+        "deputies": arr(obj({"deputy_id": ID, "anchor": ANCHOR, "name": NULLS(TEXT), "since": TIME}), 10)}),
+    "MyLease": obj({
+        "lease_id": ID, "category": d(TEXT, "the kind of lease, such as contractor or visitor"),
+        "sites": arr(TEXT, 100), "label_ceiling": NULLS(TEXT), "since": TIME,
+        "until": d(TIME, "when it ends as things stand: the earliest of every bound"), "until_why": d(NULLS(TEXT), "when an earlier bound than its own end decides the end (keyclerk.lifecycle): which one, such "
+                   "as the delegation chain or the pool's end; null when its own end does"),
+        "state": d({"enum": ["starts", "active", "ending", "ended"]}, "ending: within 14 days; ended: in the last 30 days"),
+        "sponsor": d(NULLS(TEXT), "who sponsors it: whom to ask"), "owner": d(NULLS(TEXT), "who owns what it opens")}),
+    "MySeat": obj({
+        "pool_id": ID, "application": d(TEXT, "the application's name as the sponsor gave it"), "class": RISK,
+        "organisation": d(TEXT, "the partner organisation the seat is for"),
+        "ask": d(NULLS(TEXT), "the pool's manager, whom to ask"), "given_by": NULLS(TEXT),
+        "since": NULLS(TIME), "until": d(NULLS(TIME), "when it ends as things stand: the earliest of every bound"),
+        "until_why": d(NULLS(TEXT), "when an earlier bound than its own end decides the end (keyclerk.lifecycle): which one, such "
+                   "as the delegation chain or the pool's end; null when its own end does"),
+        "state": d({"enum": ["active", "ending", "waiting", "ended"]},
+                   "ending: within 14 days; waiting: for the sponsor's approval; ended: in the last 30 days"),
+        "waiting_for": NULLS(TEXT), "ended": NULLS(TIME),
+        "ended_by": d(NULLS(TEXT), "who ended it; null when it ran to its end date")}),
     "Person": obj({"anchor": ANCHOR, "person": TEXT, "kind": {"enum": ["tenant", "external", "agent", "workload"]}}),
     "PersonAccess": obj({"anchor": ANCHOR, "person": TEXT, "kind": {"enum": ["tenant", "external", "agent", "workload"]},
                          "groups": arr(obj({"group": ID, "paths": arr(arr(TEXT))})),
@@ -201,6 +244,29 @@ S = {
                                       "the ID token the broker issued after a fresh sign-in with the statement's nonce")}, []),
     "Preview": obj({"outcome": {"enum": ["applied", "pending", "refused"]}, "summary": TEXT, "reasons": arr(TEXT, 50),
                     "records": {"type": "object"}, "revision": {"type": "integer"}, "next": NEXT}),
+    # issue #21: a request taken in from the lobby (decision 0036), as its deciders see it in a list
+    "LobbyRequest": obj({
+        "reference": {"type": "string", "pattern": "^r-[0-9a-f]{16}$"},
+        "kind": {"enum": ["access", "data_protection", "partner_report"]},
+        "entry": TEXT, "about": TEXT,
+        "state": {"enum": ["new", "open", "refused", "accepted", "done", "withdrawn"]},
+        "received_at": TIME, "due": NULLS(TIME), "late": {"type": "boolean"},
+        "flags": arr({"enum": ["organisation_unknown", "sender_domain_mismatch", "entry_unknown", "route_unknown"]}, 10),
+        "owner": d({"enum": ["team", "dpo", "contact"]}, "who owns it: the entry's team, the data-protection group, "
+                   "or the partner organisation's contact"),
+        "reminded": {"type": "boolean"}}),
+    "LobbyDecision": obj({"outcome": d({"enum": ["refuse", "accept", "done"]}, "refuse or accept an access request, "
+                                       "then mark it done once its access is set up; mark a data-protection request "
+                                       "or a partner report done once handled"),
+                          "text": d(TEXT, "words for the requester's status page, in their language; required to refuse")},
+                         ["outcome"]),
+    "Migration": obj({
+        "to_make": arr(obj({"person": TEXT, "kind": TEXT, "organisation": TEXT, "end": TIME, "keeps": arr(ID, 1000)}),
+                       100000),
+        "needs_person": arr(obj({"anchor": ANCHOR, "leases": arr(ID, 1000)}), 100000),
+        "refused": arr(obj({"lease": ID, "why": TEXT}), 100000),
+        "unconfirmed": arr(obj({"engagement": ID, "person": NULLS(TEXT), "kind": TEXT, "organisation": TEXT,
+                                "end": NULLS(TIME)}), 100000)}),
     "Broker": obj({"revision": {"type": "integer"}, "observed": {"type": "integer"},
                    "runs": arr({"type": "object"}, 20), "log_intact": {"type": "boolean"},
                    "manual_changes": arr(obj({"at": NULLS(TEXT), "group": TEXT, "member": TEXT, "member_name": NULLS(TEXT),
@@ -212,6 +278,24 @@ S = {
 }
 
 DAYS = {"type": "integer", "minimum": 1, "maximum": 3650}
+# #18, #29: a high-availability edge's second node and its site key, sent with an enrolment or a rotation
+HEX64 = {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"}
+HA_EDGE = {
+    "node2": d(obj({"enrolment_key": HEX64, "unlock_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{87}$"},
+                    "tpm": obj({"ek_public": TEXT, "ek_sha256": {"type": "string", "maxLength": 64},
+                                "ak_public": TEXT, "pcr_baseline": {"type": "object"},
+                                "ek_cert": {"type": "string", "maxLength": 16384}},
+                               ["ek_public", "ek_sha256", "ak_public", "pcr_baseline"])}, ["enrolment_key"]),
+               "the second node of a high-availability edge (decision 0031): its enrolment key, unlock key and TPM"),
+    "site_key": d(HEX64, "the site key's Ed25519 public key, hex (decision 0027); needs site_pin"),
+    "site_pin": d(obj({"bytes": {"type": "string", "maxLength": 4096},
+                       "signatures": {**arr(obj({"key": {"type": "string", "maxLength": 200},
+                                                 "key_id": {"type": "string", "maxLength": 200},
+                                                 "signature": {"type": "string", "maxLength": 200}},
+                                                ["key", "key_id", "signature"]), 2), "minItems": 2}},
+                      ["bytes", "signatures"]),
+                  "the kc-edge-site-pin-v1 statement the site key and the officer cosigned (edge_cli site-pin)"),
+}
 REQ = {
     "add_member": d(obj({"action": {"const": "add_member"}, "group": d(ID, "the group to add to (you need the members power over it)"),
                          "anchor": d(ANCHOR, "the person, by anchor"),
@@ -250,6 +334,46 @@ REQ = {
     "end_approver": d(obj({"action": {"const": "end_approver"}, "approver_id": d(ID, "the appointment to end"),
                            "reason": d(TEXT, "why; kept in the records")}, ["action", "approver_id", "reason"]),
                       "End a named approver's appointment (the root or the security officer)"),
+    "create_pool": d(obj({"action": {"const": "create_pool"}, "group": d(ID, "the group a seat gives (the members power)"),
+                          "organisation": d({"type": "string", "maxLength": 300},
+                                            "a connected organisation's issuer; the manager's organisation when absent"),
+                          "manager": d(ANCHOR, "the partner's account manager, a person of that organisation"),
+                          "size": d({"type": "integer", "minimum": 1, "maximum": 500}, "seats in the pool"),
+                          "title": d({"type": "string", "maxLength": 80}, "the application's name as the partner sees it"),
+                          "max_seat_days": d(DAYS, "the longest a seat runs; at most your delegation's"),
+                          "days": d(DAYS, "how long the pool lasts"),
+                          "cool_down_hours": d({"type": "integer", "minimum": 0}, "a freed seat waits this long (24)"),
+                          "reassign_cap": d({"type": "integer", "minimum": 0}, "seats given in 30 days beyond the size (3)"),
+                          "confirm_every_days": d({"type": "integer", "minimum": 7}, "the list is confirmed this often (90)"),
+                          "confirm_grace_days": d({"type": "integer", "minimum": 0}, "then access ends after this (7)")},
+                         ["action", "group", "manager", "size"]),
+                     "Give a partner's account manager a pool of seats (decision 0035 D3)"),
+    "assign_seat": d(obj({"action": {"const": "assign_seat"}, "pool": d(ID, "your pool"),
+                          "anchor": d(ANCHOR, "a colleague of your organisation"),
+                          "days": d(DAYS, "how long; at most the pool's longest seat")}, ["action", "pool", "anchor"]),
+                     "Give a colleague a seat (the manager or a deputy; above the low class it waits for the sponsor)"),
+    "unassign_seat": d(obj({"action": {"const": "unassign_seat"}, "membership_id": d(ID, "the seat to end"),
+                            "reason": d(TEXT, "optional; kept in the records")}, ["action", "membership_id"]),
+                       "End a colleague's access at once: a leaver report; the seat cools down"),
+    "name_deputy": d(obj({"action": {"const": "name_deputy"}, "pool": d(ID, "your pool"),
+                          "anchor": d(ANCHOR, "a colleague who acts in their own name as your deputy")},
+                         ["action", "pool", "anchor"]),
+                     "Name a deputy (the manager only)"),
+    "remove_deputy": d(obj({"action": {"const": "remove_deputy"}, "deputy_id": d(ID, "the deputy to remove"),
+                            "reason": d(TEXT, "optional; kept in the records")}, ["action", "deputy_id"]),
+                       "Remove a deputy (the manager or the sponsor); they keep their own seat"),
+    "confirm_pool": d(obj({"action": {"const": "confirm_pool"}, "pool": d(ID, "your pool")}, ["action", "pool"]),
+                      "Confirm the list: these people still work for us and still need it (every 90 days)"),
+    "migrate_engagements": d(obj({"action": {"const": "migrate_engagements"}}, ["action"]),
+                             "Make the next batch of migrated engagements (the root; decision 0038 point 26): each "
+                             "unconfirmed, giving no power until confirmed"),
+    "confirm_engagement": d(obj({"action": {"const": "confirm_engagement"}, "engagement": d(ID, "the migrated engagement")},
+                                ["action", "engagement"]),
+                            "Confirm a migrated engagement (the root, or a holder of a confirmed internal engagement; "
+                            "never its own person)"),
+    "end_pool": d(obj({"action": {"const": "end_pool"}, "pool": d(ID, "the pool to end"),
+                       "reason": d(TEXT, "optional; kept in the records")}, ["action", "pool"]),
+                  "End a pool (its sponsor or the root holder): every seat's access ends with it"),
     "register_visit": d(obj({
         "action": {"const": "register_visit"}, "place": d(ID, "the place visited (a site or a place within one)"),
         "host": d(ANCHOR, "who receives the guest, someone of the tenant; you when absent"),
@@ -317,7 +441,7 @@ REQ = {
     "record_departure": d(obj({"action": {"const": "record_departure"}, "visit_id": d(ID, "the visit"), "party": d(ID, "P1, P2, ...")},
                               ["action", "visit_id", "party"]), "Record that a party left"),
     # decision 0014: edges, person keys, visit leases
-    "enrol_edge": d(obj({"action": {"const": "enrol_edge"}, "edge_id": d(ID, "the edge's id"), "name": d(TEXT, "a readable name"),
+    "enrol_edge": d(obj({**HA_EDGE, "action": {"const": "enrol_edge"}, "edge_id": d(ID, "the edge's id"), "name": d(TEXT, "a readable name"),
                          "enrolment_key": d({"type": "string", "pattern": "^[0-9a-f]{64}$"}, "the edge agent's Ed25519 public key, hex"),
                          "officer": d(ANCHOR, "the edge's officer: never the root, the security officer or a privileged member"),
                          "officer_key": d({"type": "string", "pattern": "^[0-9a-f]{64}$"}, "the officer's ceiling-signing public key (a hardware key), hex"),
@@ -353,7 +477,7 @@ REQ = {
                                 "hours": d({"type": "integer", "minimum": 1, "maximum": 720}, "the window, at most what edge.rego and the ceiling allow"),
                                 "reason": d(TEXT, "why; kept in the records")}, ["action", "edge", "person", "ssh_key", "targets", "hours"]),
                            "Grant a visit lease on an assured edge (waits for a second key)"),
-    "rotate_edge": d(obj({"action": {"const": "rotate_edge"}, "edge_id": d(ID, "the edge"),
+    "rotate_edge": d(obj({**HA_EDGE, "action": {"const": "rotate_edge"}, "edge_id": d(ID, "the edge"),
                           "enrolment_key": d({"type": "string", "pattern": "^[0-9a-f]{64}$"}, "the edge's new (or same) enrolment key"),
                           "officer": d(ANCHOR, "the edge's (new or same) officer"),
                           "officer_key": d({"type": "string", "pattern": "^[0-9a-f]{64}$"}, "the officer's (new or same) key"),
@@ -379,6 +503,16 @@ ERR = {code: {"description": d, "content": {"application/json": {"schema": ref("
        for code, d in (("400", "invalid input"), ("401", "not signed in"), ("403", "not allowed, or the CSRF header is missing"),
                        ("404", "not found"), ("413", "body too large"), ("415", "not JSON"), ("422", "refused"),
                        ("429", "too many requests from one person"), ("503", "busy"))}
+
+
+S["LobbyRequestDetail"] = obj({**S["LobbyRequest"]["properties"],
+                               "address": d(TEXT, "the address whose possession the lobby checked"),
+                               "fields": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 2000}},
+                               "lang": {"enum": ["en", "nl", "fr"]}, "checked_at": TIME, "method": {"enum": ["code", "link"]},
+                               "route": obj({"owner": TEXT, "group": NULLS(ID), "contact": NULLS(ANCHOR), "team": NULLS(ID),
+                                             "organisation": NULLS(TEXT)}, ["owner"]),
+                               "history": arr(obj({"at": TIME, "what": TEXT, "by": ANCHOR}, ["at", "what"]), 500),
+                               "opened_by": NULLS(ANCHOR), "opened_at": NULLS(TIME)})
 
 
 def op(summary, schema=None, params=(), body=None, codes=("401", "403", "429"), tag="read"):
@@ -503,6 +637,12 @@ doc = {
         "/groups/{group_id}": {"get": op("A group: members and why, nesting, managers and their chains",
                                          ref("GroupDetail"), ["group_id"], codes=("401", "403", "404", "429"))},
         "/delegations": {"get": op("Every delegation, its chain and state", arr(ref("Delegation")))},
+        "/seats": {"get": op("The seat pools you manage, deputise for or sponsor: your own organisation's people only",
+                             arr(ref("SeatPool"), 100))},
+        "/me/seats": {"get": op("The seats you hold: what each opens, who gave it, whom to ask, when it ends",
+                                arr(ref("MySeat"), 200))},
+        "/me/leases": {"get": op("The leases you hold: what each is for, who sponsors it, when it ends and why (issue #24)",
+                                 arr(ref("MyLease"), 200))},
         "/visits": {"get": op("Visits you host, organise, receive at your place's front office, or come on", arr(ref("VisitSummary")))},
         "/visits/{visit_id}": {"get": {**op("One visit at a moment: parties, vehicle, kit, the timeline, what the gate says, "
                                             "what you may record", ref("VisitDetail"), codes=("400", "401", "403", "422", "429")),
@@ -559,6 +699,18 @@ doc = {
         "/changes/{change_id}/withdraw": {"post": op("Withdraw a waiting change (who proposed it, or the root)",
                                                      ref("ChangeResult"), ["change_id"], codes=W, tag="change")},
         "/broker": {"get": op("What the reconciler did with the records: its last runs", ref("Broker"))},
+        "/engagements/migration": {"get": op("The engagement migration as it stands (decision 0038 point 26): what it "
+                                             "would make, what needs a person record or an issuer first, and what "
+                                             "waits for confirmation", ref("Migration"))},
+        "/lobby/requests": {"get": op("Lobby requests you decide (issue #21): data-protection first, then by due date",
+                                      arr(ref("LobbyRequest")))},
+        "/lobby/requests/{reference}/open": {"post": op("Open a lobby request; the first look by one who decides it tells "
+                                                         "the requester it is being checked", ref("LobbyRequestDetail"),
+                                                         ["reference"], codes=W, tag="lobby")},
+        "/lobby/requests/{reference}/decide": {"post": op("Refuse or accept a lobby request, or mark a data-protection "
+                                                           "request or a partner report done; the requester's status page "
+                                                           "shows the outcome", ref("LobbyRequestDetail"), ["reference"],
+                                                           body=ref("LobbyDecision"), codes=W, tag="lobby")},
         "/openapi.json": {"get": {"summary": "This contract (no sign-in needed)", "tags": ["about"], "security": [],
                                   "responses": {"200": {"description": "the OpenAPI document",
                                                         "content": {"application/json": {"schema": {"type": "object"}}}}}}},

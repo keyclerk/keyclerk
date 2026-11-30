@@ -89,6 +89,11 @@
           "refused": {
             "type": "boolean",
             "default": false
+          },
+          "agreement_end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "decision 0038 point 11 (N27): when the agreement with this organisation ends; a bound on every engagement with it"
           }
         }
       }
@@ -126,7 +131,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "legacy: before decision 0038 the reason was in the log; new records carry reason_code and note"
           },
           "lifted": {
             "type": "object",
@@ -148,6 +154,22 @@
                 "minItems": 2
               }
             }
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "ended",
+              "suspended",
+              "revoked",
+              "no_longer_needed",
+              "protective"
+            ],
+            "description": "a neutral reason code (decision 0038, H2): what kind of thing happened, never why"
+          },
+          "note": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "salted digest of the note kept outside the log (keyclerk.notes)"
           }
         }
       }
@@ -409,6 +431,11 @@
           },
           "place": {
             "type": "string"
+          },
+          "engagement": {
+            "type": "string",
+            "pattern": "^E-[0-9a-f]{12}$",
+            "description": "decision 0038 N59: the engagement this record rests on, set once when it is made, for life"
           }
         }
       }
@@ -508,6 +535,11 @@
               "high",
               "severe"
             ]
+          },
+          "engagement": {
+            "type": "string",
+            "pattern": "^E-[0-9a-f]{12}$",
+            "description": "decision 0038 N59: the engagement this record rests on, set once when it is made, for life"
           }
         }
       }
@@ -542,11 +574,28 @@
             ]
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "legacy: before decision 0038 the reason was in the log"
           },
           "from": {
             "type": "string",
             "format": "date-time"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "ended",
+              "suspended",
+              "revoked",
+              "no_longer_needed",
+              "protective"
+            ],
+            "description": "a neutral reason code (decision 0038, H2): what kind of thing happened, never why"
+          },
+          "note": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "salted digest of the note kept outside the log (keyclerk.notes)"
           }
         }
       }
@@ -618,6 +667,10 @@
             "type": "string",
             "format": "date-time",
             "description": "when the person joined their current unit: where reviews are on, their direct memberships from before it are due for review at once (the mover's grace)"
+          },
+          "organisation": {
+            "type": "string",
+            "description": "an external's connected organisation, by issuer: who may manage or hold that organisation's seats (decision 0035 D3)"
           }
         }
       }
@@ -728,6 +781,22 @@
           "issued_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "ended",
+              "suspended",
+              "revoked",
+              "no_longer_needed",
+              "protective"
+            ],
+            "description": "a neutral reason code (decision 0038, H2): what kind of thing happened, never why"
+          },
+          "note": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "salted digest of the note kept outside the log (keyclerk.notes)"
           }
         }
       }
@@ -2513,6 +2582,231 @@
           }
         }
       }
+    },
+    "seat_pools": {
+      "type": "array",
+      "description": "a partner account manager's pool of seats in one group (decision 0035 D3); never deleted or rewritten, ended by an admin revocation of pool_id",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pool_id",
+          "organisation",
+          "group",
+          "size",
+          "manager",
+          "under",
+          "by",
+          "start",
+          "end",
+          "max_seat_days"
+        ],
+        "properties": {
+          "pool_id": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string",
+            "description": "a connected organisation's issuer"
+          },
+          "group": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "manager": {
+            "type": "string"
+          },
+          "under": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "max_seat_days": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cool_down_hours": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 720
+          },
+          "reassign_cap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "confirm_every_days": {
+            "type": "integer",
+            "minimum": 7,
+            "maximum": 365
+          },
+          "confirm_grace_days": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "the application's name as the partner sees it (\"Media archive\"); the group's description or id when absent"
+          },
+          "engagement": {
+            "type": "string",
+            "pattern": "^E-[0-9a-f]{12}$",
+            "description": "decision 0038 N59: the engagement this record rests on, set once when it is made, for life"
+          }
+        }
+      }
+    },
+    "pool_deputies": {
+      "type": "array",
+      "description": "a pool manager's deputies (decision 0035 D3 12i); ended by an admin revocation of deputy_id",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deputy_id",
+          "pool",
+          "anchor",
+          "by",
+          "start"
+        ],
+        "properties": {
+          "deputy_id": {
+            "type": "string"
+          },
+          "pool": {
+            "type": "string"
+          },
+          "anchor": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "engagement": {
+            "type": "string",
+            "pattern": "^E-[0-9a-f]{12}$",
+            "description": "decision 0038 N59: the engagement this record rests on, set once when it is made, for life"
+          }
+        }
+      }
+    },
+    "pool_confirmations": {
+      "type": "array",
+      "description": "a pool's list confirmed by its manager or a deputy (decision 0035 D3 12k)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm_id",
+          "pool",
+          "by",
+          "at"
+        ],
+        "properties": {
+          "confirm_id": {
+            "type": "string"
+          },
+          "pool": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "engagement_kinds": {
+      "type": "object",
+      "description": "decision 0038 point 5: the deployment's engagement kinds (employee, contractor, partner_staff, coordinator, visitor in the example); checked by keyclerk.engagements, with hard floors",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "engagements": {
+      "type": "array",
+      "description": "decision 0038 point 2: an engagement in the log is its id, its person and the salted digest of its details (kept beside the log, erasable); keyclerk.engagements",
+      "items": {
+        "type": "object",
+        "required": [
+          "engagement_id",
+          "person",
+          "digest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagement_id": {
+            "type": "string",
+            "pattern": "^E-[0-9a-f]{12}$"
+          },
+          "person": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "engagement_confirmations": {
+      "type": "array",
+      "description": "decision 0038 point 26: a migrated engagement confirmed, one at a time, by someone other than its person (the root, or a holder of a confirmed internal engagement); until then it sponsors nothing and no new record rests on it",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm_id",
+          "engagement",
+          "by",
+          "at"
+        ],
+        "properties": {
+          "confirm_id": {
+            "type": "string"
+          },
+          "engagement": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -2652,6 +2946,11 @@
             "edge-born"
           ],
           "default": "home"
+        },
+        "engagement": {
+          "type": "string",
+          "pattern": "^E-[0-9a-f]{12}$",
+          "description": "decision 0038 N59: the engagement this record rests on, set once when it is made, for life"
         }
       }
     },
@@ -2795,6 +3094,11 @@
         },
         "org": {
           "type": "string"
+        },
+        "engagement": {
+          "type": "string",
+          "pattern": "^E-[0-9a-f]{12}$",
+          "description": "decision 0038 N59: the engagement this record rests on, set once when it is made, for life"
         }
       }
     }

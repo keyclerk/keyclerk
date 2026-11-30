@@ -1,6 +1,6 @@
 {
  "entrypoint": "keyclerk/second_key/decision",
- "source_sha256": "2cad29154d5c842285e98818dc66c0ffd911f7037cf8d72f988ccebb90d0629e",
- "wasm_sha256": "d070953ba3520c4712ed00d929f793c562cd9d36474e28c62a7b9842bb603388",
- "opa": "1.21.0"
+ "source_sha256": "df842099105e0a2689c2ed1f1724ff3fda45444aada5d4d74625d8c332bcdd4d",
+ "wasm_sha256": "6d1617cd2cfb9c43967a1c89bd3420ffc430797376adf36c185a9c2193b5ec98",
+ "opa": "1.23.0"
 }

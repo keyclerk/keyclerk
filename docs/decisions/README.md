@@ -40,3 +40,7 @@ using KeyClerk (adoption, configuration, which plugins it enables) in its own re
 | [0032](0032-people-engagements-personae-and-claims.md) | People, engagements, personae and claims: proof as a lease on trust (proposed) |
 | [0033](0033-a-key-custodian-under-the-checking-signer.md) | A key custodian under the checking signer |
 | [0034](0034-receiving-eudi-wallet-credentials.md) | Receiving EUDI Wallet credentials: KeyClerk as a registered relying party (proposed) |
+| [0035](0035-external-user-lifecycle-invariants-and-gaps.md) | The external-user lifecycle: invariants no state machine may break, and the gaps one adoption walk found (draft) |
+| [0036](0036-one-lobby-for-many-homes.md) | One lobby for many homes: a shared public entry for onboarding, without a shared trust domain (draft) |
+| [0037](0037-private-individuals-transport-belongings-and-relations.md) | Private individuals, transport, what people bring, what they hold, and who they come with |
+| [0038](0038-people-engagements-and-the-lease-state-machine.md) | People, engagements and the lease state machine: KeyClerk's first slice of 0032 (draft, reviewed) |

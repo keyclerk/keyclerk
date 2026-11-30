@@ -442,3 +442,13 @@ input.secret { width: 100%; font-family: var(--mono); font-size: 15px; margin-to
 dialog.navmenu nav a { display: flex; justify-content: flex-start; height: auto; width: 100%; box-shadow: none; }
 dialog.navmenu nav a.on { background: var(--plum-soft); color: var(--ink); }
 .menubtn:hover, .menubtn:focus-visible { color: #fff; background: rgba(255, 255, 255, .16); filter: none; }
+
+/* lobby requests (issue #21): a request's facts as term and value, the sender warning, a late due date */
+.askfacts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
+.askfacts dt { color: var(--muted); }
+.askfacts dd { margin: 0; overflow-wrap: anywhere; }
+.askfacts dd.pre { white-space: pre-wrap; }
+@media (max-width: 640px) { .askfacts { grid-template-columns: 1fr; gap: 2px; } .askfacts dd { margin-bottom: 8px; } }
+.warnline { border-left: 4px solid var(--warn); background: var(--warn-soft); color: var(--warn-ink); padding: 10px 14px;
+  border-radius: var(--r-sm); margin: 12px 0; }
+.late { color: var(--bad-ink); font-weight: 600; }

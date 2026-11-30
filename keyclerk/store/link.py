@@ -68,9 +68,12 @@ MAX_LINK = 1024 * 1024                      # bytes of one link's body
 ZERO = "0" * 64
 
 SIDE_KINDS = ("visits", "visit_events", "badges", "proof_tokens", "genesis_yaml",    # not in the log
-              "anchor_map", "anchor_idp")                                          # decision 0028: the mapping, erasable
+              "anchor_map", "anchor_idp",                                          # decision 0028: the mapping, erasable
+              "notes", "engagement_details",                                       # decision 0038: erasable
+              "lobby_requests")                                                    # issue #21: lobby intake, erasable
 PROOF_KINDS = ("approval_proofs", "proposal_proofs")
-HEAD_FIELDS = ("realm", "home", "connected_organisations", "root", "retired_places", "situation_feeds", "ha")
+HEAD_FIELDS = ("realm", "home", "connected_organisations", "root", "retired_places", "situation_feeds", "ha",
+               "engagement_kinds")                                         # decision 0038 point 5
 LOG_KINDS = {**{k: v for k, v in R.KINDS.items() if k not in SIDE_KINDS},
              "persons": "person", "places": "place_id", "org_units": "org_id", "zones": "zone_id",
              **{k: "sha256" for k in PROOF_KINDS}, "head": None}

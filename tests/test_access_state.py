@@ -192,3 +192,19 @@ def test_every_top_level_kind_of_the_records_survives_a_split():
     import json
     schema = json.loads((ROOT / "keyclerk" / "schema" / "records.schema.json").read_text(encoding="utf-8"))
     assert set(schema["properties"]) <= set(records.HEAD) | set(records.KINDS)
+
+
+def test_a_suspension_is_the_persons_not_one_anchors():
+    """#20 (decision 0038, slice 1a): a suspension made on one of a person's anchors holds for all of them, and the
+    person's other anchor is never one of the two who lift it."""
+    doc = records.load(DEMO)
+    for p in doc["persons"]:
+        if p["person"] == "ann":
+            p["anchors"] = ["idp:7c1f-ann", "idp2:ann-second"]           # ann signs in through a second provider too
+    doc["suspensions"] = [{"suspension_id": "S-1", "anchor": "idp:7c1f-ann", "at": "2026-10-21T08:30:00Z",
+                           "by": "officer:1"}]
+    assert S.suspended(doc, "idp2:ann-second", T0)                      # the other anchor is suspended too
+    doc["suspensions"][0]["lifted"] = {"at": "2026-10-21T08:40:00Z", "by": ["idp2:ann-second", "owner:1"]}
+    assert S.suspended(doc, "idp:7c1f-ann", T0)                         # ann's other anchor cannot lift it
+    doc["suspensions"][0]["lifted"]["by"] = ["owner:1", "auditor:1"]
+    assert not S.suspended(doc, "idp2:ann-second", T0)

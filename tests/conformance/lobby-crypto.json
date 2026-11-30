@@ -1,0 +1,258 @@
+{
+ "about": "tools/gen_lobby_conformance.py; replayed by go/kccanon and tests/test_lobby_conformance.py",
+ "canonical": [
+  {
+   "bytes": "eyJhIjoxLCJiIjoieCJ9",
+   "error": "",
+   "name": "sorted, compact",
+   "ok": true
+  },
+  {
+   "bytes": "eyJuYW1lIjoiWm/DqyDimIMifQ==",
+   "error": "",
+   "name": "unicode kept as it is",
+   "ok": true
+  },
+  {
+   "bytes": "eyJhIjoieFx1MDAwMXkifQ==",
+   "error": "",
+   "name": "control character escaped",
+   "ok": true
+  },
+  {
+   "bytes": "eyJiIjoxLCJhIjoyfQ==",
+   "error": "the signed bytes are not canonical",
+   "name": "unsorted keys",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjogMX0=",
+   "error": "the signed bytes are not canonical",
+   "name": "a space",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjoxLjV9",
+   "error": "the signed bytes are not canonical: a float in signed bytes: 1.5",
+   "name": "a float",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjotMX0=",
+   "error": "the signed bytes are not canonical: a signed integer is 0 to 2^53-1, not -1",
+   "name": "a negative number",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjo5MDA3MTk5MjU0NzQwOTkyfQ==",
+   "error": "the signed bytes are not canonical: a signed integer is 0 to 2^53-1, not 9007199254740992",
+   "name": "above 2^53-1",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjoxLCJhIjoxfQ==",
+   "error": "the signed bytes are not canonical",
+   "name": "a duplicate key",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjoiXHUwMGU5In0=",
+   "error": "the signed bytes are not canonical",
+   "name": "unicode escaped needlessly",
+   "ok": false
+  },
+  {
+   "bytes": "WzFd",
+   "error": "the signed bytes hold an object",
+   "name": "a list at the top",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjoi/yJ9",
+   "error": "the signed bytes are not canonical: 'utf-8' codec can't decode byte 0xff in position 6: invalid start byte",
+   "name": "not UTF-8",
+   "ok": false
+  },
+  {
+   "bytes": "eyJhIjp7ImIiOlsxLHRydWUsbnVsbCwiYyJdfX0=",
+   "error": "",
+   "name": "nested",
+   "ok": true
+  }
+ ],
+ "relay": {
+  "envelope": {
+   "context": "kc-lobby-request-v1|r-0123456789abcdef",
+   "ct": "KyPz9t0V1n4MycYaz1nPq3yJjCRtli7U0_GSft-3WB-s30Le3--XngknrvX9nK1-fZ2o7aXRQzZN8FC6ZQ80ErEeyA",
+   "epk": "Z13VdO13iTELPS52gfN5C0ZsdzsVIf7PNld5WDcepS8",
+   "format": "kc-relay-v1",
+   "nonce": "AAECAwQFBgcICQoL"
+  },
+  "home_private_hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+  "home_public": "eaYx7t4b-cmPEgMs3q3Q56B5OY_HhriMyEbsia-FpRo",
+  "note": "Go refuses everything Python refuses; where python_accepts is true Go may refuse too (stricter)",
+  "plaintext_b64": "eyJhZGRyZXNzIjogInpvZUBleGFtcGxlLm9yZyIsICJlbnRyeSI6ICJ2aXNpdG9ycyJ9",
+  "refusals": [
+   {
+    "envelope": {
+     "context": "kc-lobby-request-v1|r-other",
+     "ct": "KyPz9t0V1n4MycYaz1nPq3yJjCRtli7U0_GSft-3WB-s30Le3--XngknrvX9nK1-fZ2o7aXRQzZN8FC6ZQ80ErEeyA",
+     "epk": "Z13VdO13iTELPS52gfN5C0ZsdzsVIf7PNld5WDcepS8",
+     "format": "kc-relay-v1",
+     "nonce": "AAECAwQFBgcICQoL"
+    },
+    "error": "InvalidTag: ",
+    "name": "another context",
+    "python_accepts": false
+   },
+   {
+    "envelope": {
+     "context": "kc-lobby-request-v1|r-0123456789abcdef",
+     "ct": "KiPz9t0V1n4MycYaz1nPq3yJjCRtli7U0_GSft-3WB-s30Le3--XngknrvX9nK1-fZ2o7aXRQzZN8FC6ZQ80ErEeyA",
+     "epk": "Z13VdO13iTELPS52gfN5C0ZsdzsVIf7PNld5WDcepS8",
+     "format": "kc-relay-v1",
+     "nonce": "AAECAwQFBgcICQoL"
+    },
+    "error": "InvalidTag: ",
+    "name": "a flipped ciphertext byte",
+    "python_accepts": false
+   },
+   {
+    "envelope": {
+     "context": "kc-lobby-request-v1|r-0123456789abcdef",
+     "ct": "KyPz9t0V1n4MycYaz1nPq3yJjCRtli7U0_GSft-3WB-s30Le3--XngknrvX9nK1-fZ2o7aXRQzZN8FC6ZQ80ErEeyA",
+     "epk": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+     "format": "kc-relay-v1",
+     "nonce": "AAECAwQFBgcICQoL"
+    },
+    "error": "ValueError: Error computing shared key.",
+    "name": "a low-order ephemeral key (all zero)",
+    "python_accepts": false
+   },
+   {
+    "envelope": {
+     "context": "kc-lobby-request-v1|r-0123456789abcdef",
+     "ct": "KyPz9t0V1n4MycYaz1nPq3yJjCRtli7U0_GSft-3WB-s30Le3--XngknrvX9nK1-fZ2o7aXRQzZN8FC6ZQ80ErEeyA",
+     "epk": "Z13VdO13iTELPS52gfN5C0ZsdzsVIf7PNld5WDcepS8",
+     "format": "kc-relay-v1",
+     "nonce": "AAECAwQFBgcICQoL",
+     "x": "y"
+    },
+    "error": "ValueError: an envelope has exactly format, epk, nonce, ct and context",
+    "name": "an extra field",
+    "python_accepts": false
+   },
+   {
+    "envelope": {
+     "context": "kc-lobby-request-v1|r-0123456789abcdef",
+     "ct": "KyPz9t0V1n4MycYaz1nPq3yJjCRtli7U0_GSft-3WB-s30Le3--XngknrvX9nK1-fZ2o7aXRQzZN8FC6ZQ80ErEeyA",
+     "epk": "Z13VdO13iTELPS52gfN5C0ZsdzsVIf7PNld5WDcepS8",
+     "format": "kc-relay-v1",
+     "nonce": "AAECAwQFBgcICQoL=="
+    },
+    "name": "padded base64url",
+    "python_accepts": true
+   }
+  ]
+ },
+ "seal": {
+  "format": "kc-lobby-entry-v1",
+  "key_id": "56475aa75463474c",
+  "object": {
+   "entry": "visitors",
+   "home": "home-a",
+   "list": [
+    "x",
+    "é"
+   ],
+   "n": 3,
+   "nested": {
+    "none": null,
+    "ok": true
+   }
+  },
+  "public_hex": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+  "refusals": [
+   {
+    "error": "a wrong signer: not the pinned key",
+    "format": "kc-lobby-entry-v1",
+    "name": "another key",
+    "pinned": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "sealed": {
+     "bytes": "eyJlbnRyeSI6InZpc2l0b3JzIiwiZm9ybWF0Ijoia2MtbG9iYnktZW50cnktdjEiLCJob21lIjoiaG9tZS1hIiwia2V5X2lkIjoiMjRmNmVkNmFjYmZlMTAwOSIsImxpc3QiOlsieCIsIsOpIl0sIm4iOjMsIm5lc3RlZCI6eyJub25lIjpudWxsLCJvayI6dHJ1ZX19",
+     "key": "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7",
+     "key_id": "24f6ed6acbfe1009",
+     "signature": "08d29fa6c679b2895fae0258431c3cfe899560cffa85340db3888ec93907aa7f5db389b1701aa4c1940a1c4b3db301aa7b848849ae91a1a5889da6744a7c2606"
+    }
+   },
+   {
+    "error": "not a kc-lobby-status-v1 signed by the pinned key",
+    "format": "kc-lobby-status-v1",
+    "name": "another format",
+    "pinned": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "sealed": {
+     "bytes": "eyJlbnRyeSI6InZpc2l0b3JzIiwiZm9ybWF0Ijoia2MtbG9iYnktZW50cnktdjEiLCJob21lIjoiaG9tZS1hIiwia2V5X2lkIjoiNTY0NzVhYTc1NDYzNDc0YyIsImxpc3QiOlsieCIsIsOpIl0sIm4iOjMsIm5lc3RlZCI6eyJub25lIjpudWxsLCJvayI6dHJ1ZX19",
+     "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+     "key_id": "56475aa75463474c",
+     "signature": "b14506225148fac92ad3e12d48b6a1d41c221b918834b666d4ec1b9e46538a7713b4585794b43b7cfd67f7d5b8f6d6aa8989adfc3f578d1a30542a1786a77802"
+    }
+   },
+   {
+    "error": "a sealed object is exactly {bytes, signature, key, key_id}",
+    "format": "kc-lobby-entry-v1",
+    "name": "an extra field",
+    "pinned": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "sealed": {
+     "bytes": "eyJlbnRyeSI6InZpc2l0b3JzIiwiZm9ybWF0Ijoia2MtbG9iYnktZW50cnktdjEiLCJob21lIjoiaG9tZS1hIiwia2V5X2lkIjoiNTY0NzVhYTc1NDYzNDc0YyIsImxpc3QiOlsieCIsIsOpIl0sIm4iOjMsIm5lc3RlZCI6eyJub25lIjpudWxsLCJvayI6dHJ1ZX19",
+     "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+     "key_id": "56475aa75463474c",
+     "signature": "b14506225148fac92ad3e12d48b6a1d41c221b918834b666d4ec1b9e46538a7713b4585794b43b7cfd67f7d5b8f6d6aa8989adfc3f578d1a30542a1786a77802",
+     "x": 1
+    }
+   },
+   {
+    "error": "a wrong signer: the signature does not verify over the bytes",
+    "format": "kc-lobby-entry-v1",
+    "name": "a flipped signature",
+    "pinned": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "sealed": {
+     "bytes": "eyJlbnRyeSI6InZpc2l0b3JzIiwiZm9ybWF0Ijoia2MtbG9iYnktZW50cnktdjEiLCJob21lIjoiaG9tZS1hIiwia2V5X2lkIjoiNTY0NzVhYTc1NDYzNDc0YyIsImxpc3QiOlsieCIsIsOpIl0sIm4iOjMsIm5lc3RlZCI6eyJub25lIjpudWxsLCJvayI6dHJ1ZX19",
+     "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+     "key_id": "56475aa75463474c",
+     "signature": "014506225148fac92ad3e12d48b6a1d41c221b918834b666d4ec1b9e46538a7713b4585794b43b7cfd67f7d5b8f6d6aa8989adfc3f578d1a30542a1786a77802"
+    }
+   },
+   {
+    "error": "bytes: not base64",
+    "format": "kc-lobby-entry-v1",
+    "name": "base64 without padding",
+    "pinned": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "sealed": {
+     "bytes": "eyJlbnRyeSI6InZpc2l0b3JzIiwiZm9ybWF0Ijoia2MtbG9iYnktZW50cnktdjEiLCJob21lIjoiaG9tZS1hIiwia2V5X2lkIjoiNTY0NzVhYTc1NDYzNDc0YyIsImxpc3QiOlsieCIsIsOpIl0sIm4iOjMsIm5lc3RlZCI6eyJub25lIjpudWxsLCJvayI6dHJ1ZX19=",
+     "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+     "key_id": "56475aa75463474c",
+     "signature": "b14506225148fac92ad3e12d48b6a1d41c221b918834b666d4ec1b9e46538a7713b4585794b43b7cfd67f7d5b8f6d6aa8989adfc3f578d1a30542a1786a77802"
+    }
+   },
+   {
+    "error": "the signed bytes are not canonical",
+    "format": "kc-lobby-entry-v1",
+    "name": "signed bytes with spaces",
+    "pinned": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "sealed": {
+     "bytes": "eyJlbnRyeSI6ICJ2aXNpdG9ycyIsICJmb3JtYXQiOiAia2MtbG9iYnktZW50cnktdjEiLCAiaG9tZSI6ICJob21lLWEiLCAia2V5X2lkIjogIjU2NDc1YWE3NTQ2MzQ3NGMiLCAibGlzdCI6IFsieCIsICJcdTAwZTkiXSwgIm4iOiAzLCAibmVzdGVkIjogeyJub25lIjogbnVsbCwgIm9rIjogdHJ1ZX19",
+     "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+     "key_id": "56475aa75463474c",
+     "signature": "f5a2bf53ddceb0b6830d05cda942dd63e23ca6e11ca74bce837848b84ded30eb8facaabb9d59fdff7824a8d576e49ec2f6691a1e35bf0198c045da95ab74d60b"
+    }
+   }
+  ],
+  "sealed": {
+   "bytes": "eyJlbnRyeSI6InZpc2l0b3JzIiwiZm9ybWF0Ijoia2MtbG9iYnktZW50cnktdjEiLCJob21lIjoiaG9tZS1hIiwia2V5X2lkIjoiNTY0NzVhYTc1NDYzNDc0YyIsImxpc3QiOlsieCIsIsOpIl0sIm4iOjMsIm5lc3RlZCI6eyJub25lIjpudWxsLCJvayI6dHJ1ZX19",
+   "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+   "key_id": "56475aa75463474c",
+   "signature": "b14506225148fac92ad3e12d48b6a1d41c221b918834b666d4ec1b9e46538a7713b4585794b43b7cfd67f7d5b8f6d6aa8989adfc3f578d1a30542a1786a77802"
+  },
+  "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+ }
+}

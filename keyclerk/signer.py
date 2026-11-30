@@ -36,7 +36,7 @@ never signs on top of a newer history, 0019).
     {"op": "head"}                                      {size, head, root, fence, revision, checkpoint, migration}, and
                                                         frozen: why, while signing is frozen (reads go on, 0022 S5)
     {"op": "propose", "base": {"size", "head"}, "change": {"ops", "entry"}, "tokens": [[sha256, token], ...],
-     "rows": [mapping row, ...]}
+     "rows": [mapping row, ...], "details": [engagement details, ...]}
         base is a staleness guard only; the change is applied to the replica in one transaction, checked there against
         the replica's own state (records.guard, no new engine check error, approval and proposer proofs against the
         tokens), and only then kept, with its per-change checkpoint: {link, checkpoint, hash, root, revision}. A link
@@ -736,6 +736,91 @@ class Signer:
             if unsigned:
                 raise SignerRefused("a high-risk change without its proposer's signature: " + "; ".join(unsigned[:3]))
 
+    @staticmethod
+    def _widened(old_view, ops: list[dict], kinds) -> list[dict]:
+        """The puts of these kinds that add a record or widen one: anything but the same record or an earlier end (red
+        team R4: a rewrite under an existing key is judged as an addition is)."""
+        from keyclerk import lifecycle
+        out = []
+        for op in ops:
+            if op.get("op") != "put" or op.get("kind") not in kinds or not isinstance(op.get("record"), dict):
+                continue
+            old = old_view.get(op["kind"], op["key"])
+            if old is None:
+                out.append(op)
+                continue
+            new = op["record"]
+            if old == new:
+                continue
+            a, b = lifecycle._end(old), lifecycle._end(new)
+            same = {k: v for k, v in old.items() if k not in ("end", "until")} ==                 {k: v for k, v in new.items() if k not in ("end", "until")}
+            if same and a is not None and b is not None and b <= a:
+                continue                              # ended sooner: never refused for what it does (H4)
+            out.append(op)
+        return out
+
+    @staticmethod
+    def _invariants(old_view, view, ops: list[dict]) -> None:
+        """N60 and N61, judged by the signer itself before it signs (decision 0038 points 14 and 16), with the functions
+        the desk uses (keyclerk.lifecycle). Each reads the whole records only when it has something to judge: N60 when
+        the change adds a record that rests on an engagement and has an end, N61 when someone is suspended."""
+        from keyclerk import clock, lifecycle
+        from keyclerk.store import replay
+        added: dict[str, list] = {}
+        for op in Signer._widened(old_view, ops, lifecycle.N60_KINDS):
+            added.setdefault(op["kind"], []).append(op["record"])
+        n60 = any(r.get("engagement") and lifecycle._end(r) for recs in added.values() for r in recs)
+        n61 = any(True for _ in view.scan("suspensions"))   # R8: n61_errors decides who is suspended, lifts included
+        if not (n60 or n61):
+            return
+        at, new = clock.now(), replay.records(view)
+
+        class Side:                                   # the details this change handed over, as lifecycle reads them
+            @staticmethod
+            def aside_get(kind, key):
+                return view.side_get(kind, key)
+        errs = lifecycle.n60_errors(new, Side, added, at) if n60 else []
+        if n61:
+            errs += lifecycle.n61_errors(replay.records(old_view), new, at)
+        if errs:
+            raise SignerRefused("the engine's checks refuse it: " + "; ".join(errs[:3]))
+
+    @staticmethod
+    def _engagement_holds(old_view, view, ops: list[dict], entry: dict | None = None) -> None:
+        """The rules that need an engagement's details (decision 0038 point 7), for the records the change adds, read
+        from the side table this change filled and checked against each engagement's digest. A record already signed
+        is not judged again: a reduction is never refused for what it does to others (point 14, H4)."""
+        from keyclerk import engagements as G
+        added = [(op["kind"], op["record"]) for op in Signer._widened(old_view, ops, G.IDS)
+                 if op["record"].get("engagement")]         # R4: rewrites as well as additions
+        new_eids = [op["key"] for op in ops if op.get("op") == "put" and op.get("kind") == "engagements"
+                    and old_view.get("engagements", op["key"]) is None]
+        confirms = [op["record"] for op in ops if op.get("op") == "put" and op.get("kind") == "engagement_confirmations"
+                    and old_view.get("engagement_confirmations", op["key"]) is None]
+        old_kinds, new_kinds = old_view.get("head", "engagement_kinds"), view.get("head", "engagement_kinds")
+        if old_kinds != new_kinds and any(True for _ in old_view.scan("engagements")):   # R3
+            raise SignerRefused("the engine's checks refuse it: " + G.kinds_change_errors(
+                {"engagements": [1], "engagement_kinds": old_kinds}, {"engagement_kinds": new_kinds})[0])
+        if not (added or new_eids or confirms):
+            return
+
+        def details_of(eid):
+            rec, d = view.get("engagements", eid), view.side_get("engagement_details", eid)
+            return d if rec and d and G.digest(d) == rec.get("digest") else None
+        head = view.get("head", "engagement_kinds")
+        errs = G.held_errors({"engagement_kinds": head.get("value") if head else None,
+                              "engagement_confirmations": [r for _, r in view.scan("engagement_confirmations")]},
+                             added, details_of)
+        if new_eids or confirms:                      # points 20 and 26: the sponsor rule, who confirms: whole records
+            from keyclerk import clock
+            from keyclerk.store import replay
+            doc = replay.records(view)
+            errs += G.new_engagement_errors(doc, new_eids, details_of, clock.now(), (entry or {}).get("actor"),
+                                            signing=True)
+            errs += G.confirm_errors(doc, confirms, details_of, clock.now())
+        if errs:
+            raise SignerRefused("the engine's checks refuse it: " + "; ".join(errs[:3]))
+
     def _judged(self, old_view, view, ops: list[dict], revision: int):
         """(old records, new records, a function giving the new engine errors) for a change, both states judged at the
         moment set: on the working set of what the change reaches (decision 0022 S4), or on the whole records when it
@@ -1130,7 +1215,7 @@ class Signer:
             Path(str(fresh) + suffix).unlink(missing_ok=True)
         new = SqliteStore(fresh, self._pin(), old.realm)
         try:
-            for kind, key, rec in [(k, kk, r) for k in ("proof_tokens", "anchor_map", "anchor_idp")
+            for kind, key, rec in [(k, kk, r) for k in ("proof_tokens", "anchor_map", "anchor_idp", "engagement_details")
                                    for kk, r in old.side_scan(k)]:
                 new.side_put(kind, key, rec)
             taken = []
@@ -1462,7 +1547,8 @@ class Signer:
                     raise
         raise SignerRefused(f"the signer's own record did not land: {last}")
 
-    def propose(self, base: dict, change: dict, tokens: list, rows: list | None = None, internal: bool = False) -> dict:
+    def propose(self, base: dict, change: dict, tokens: list, rows: list | None = None, internal: bool = False,
+                details: list | None = None) -> dict:
         """Apply a change to the replica in one transaction, check it there against the replica's own state, and only
         then sign and keep it, with its per-change checkpoint (decision 0022 point 5). The desk's base is a staleness guard, never state.
         The key signs nothing for a refused change: the unsigned body is checked, and sealed only once it passed."""
@@ -1507,6 +1593,12 @@ class Signer:
             self._no_provider_ids(change["ops"], store)
             self._no_backdated_visits(change["ops"], store)
             side = self._tokens(change["ops"], tokens) + self._rows(store, change["ops"], rows)
+            from keyclerk import engagements as G             # decision 0038 point 4: the details, checked by digest
+            herrs, hside = G.handover_errors(change["ops"], details or [],
+                                             lambda eid: store.side_get("engagement_details", eid))
+            if herrs:
+                raise SignerRefused("; ".join(herrs[:3]))
+            side += hside
             try:
                 body = L.link_body(store.realm, size, hexhead or L.ZERO, self.FENCE, _now(), change["ops"],
                                    change["entry"])
@@ -1523,6 +1615,8 @@ class Signer:
                     with clock.at(moment):
                         old, new, fresh = self._judged(old_view, view, ops, revision)
                         self._refuse(old, new, fresh, ops)
+                        self._engagement_holds(old_view, view, ops, change["entry"])
+                        self._invariants(old_view, view, ops)
                 sealed, h = store.append_checked(body, lambda b: L.seal_body(self.key, b), side=side, check=check)
             except L.StoreRefused as e:
                 raise SignerRefused(str(e)) from None
@@ -1918,7 +2012,8 @@ def _handler(signer: Signer, token: str | None, role: str = "desk"):
                 elif op == "head":
                     out = signer.head()
                 elif op == "propose":
-                    out = signer.propose(req.get("base"), req.get("change"), req.get("tokens", []), req.get("rows"))
+                    out = signer.propose(req.get("base"), req.get("change"), req.get("tokens", []), req.get("rows"),
+                                         details=req.get("details"))
                 elif op == "start":                              # a log that begins empty (init seeding)
                     out = signer.start(req.get("realm"))
                 elif op == "links":
@@ -2085,9 +2180,10 @@ class SignerClient:
     def head(self) -> dict:
         return self._call({"op": "head"})
 
-    def propose(self, base: dict, change: dict, tokens: list | None = None, rows: list | None = None) -> dict:
+    def propose(self, base: dict, change: dict, tokens: list | None = None, rows: list | None = None,
+                details: list | None = None) -> dict:
         return self._call({"op": "propose", "base": base, "change": change, "tokens": tokens or [],
-                           **({"rows": rows} if rows else {})})
+                           **({"rows": rows} if rows else {}), **({"details": details} if details else {})})
 
     def start(self, realm: str) -> dict:
         return self._call({"op": "start", "realm": realm})

@@ -2,9 +2,10 @@
  "entrypoint": [
   "keyclerk/identity/membership",
   "keyclerk/identity/reach",
-  "keyclerk/identity/actor"
+  "keyclerk/identity/actor",
+  "keyclerk/identity/sponsor"
  ],
- "source_sha256": "70c9997881dfa77db0904b3f418f90239e1af889f2f22458607f6388993c86ff",
- "wasm_sha256": "d97b724232c291a1b77b80ce657e1f0cee0bc5238960793d9e20816b9044c6fc",
- "opa": "1.21.0"
+ "source_sha256": "866ed57cceccb9e361232ab454c8ba2aa230e2284228c56b5db5936e462e5050",
+ "wasm_sha256": "331fb865027775bc33dd6d485856c54f6ea83fc7b65fd8a446ae1e1a78b74950",
+ "opa": "1.23.0"
 }
