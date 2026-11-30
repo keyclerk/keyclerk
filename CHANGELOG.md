@@ -3,6 +3,11 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.31.1 (2026-11-30)
+- The release is published again as 0.31.1: 0.31.0 was tagged but its release run did not start (a provenance
+  workflow the repository did not yet allow), so nothing of 0.31.0 reached PyPI or GitHub releases. 0.31.1 holds
+  0.31.0's changes, plus: the image workflow builds only a release tag, and the lobby's mail bodies use CRLF only.
+
 ## 0.31.0 (2026-11-30)
 - A suspension is the person's, not one anchor's: a suspension made on any of a person's anchors holds for all of them,
   and the person's other anchor is never one of the two who lift it. A suspended person holds no power: their
