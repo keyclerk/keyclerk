@@ -58,9 +58,14 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Only a release tag is built (the ref is never a branch or a pull request's head)
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "not a release tag: $REF"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: refs/tags/${{ inputs.ref }}
           persist-credentials: false
       - name: The policies, compiled and checked against their records
         run: |

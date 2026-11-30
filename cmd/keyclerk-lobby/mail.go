@@ -68,7 +68,8 @@ func (s *Smarthost) Send(to, subject, body string) error {
 	}
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: text/plain; charset=utf-8\r\nAuto-Submitted: auto-generated\r\n\r\n%s",
-		s.From, to, subject, time.Now().UTC().Format(time.RFC1123Z), strings.ReplaceAll(body, "\n", "\r\n"))
+		s.From, to, subject, time.Now().UTC().Format(time.RFC1123Z),
+		strings.ReplaceAll(strings.ReplaceAll(body, "\r", ""), "\n", "\r\n")) // CRLF only, never a bare CR
 	if _, err := w.Write([]byte(msg)); err != nil {
 		return err
 	}

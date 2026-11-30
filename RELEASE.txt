@@ -17,7 +17,7 @@ files:
   .github/workflows/ci.yml  sha256 eb454909f2b513b5bfcaf788bc90353e77414f762479da1a85fc6fc0297e0235
   .github/workflows/codeql.yml  sha256 20b46a3eb6c532b8a8c8dbaa52f7329cbaa30af7d40b2808482015161c7cd03e
   .github/workflows/image-rebuild.yml  sha256 0de5d791d8e40374f635b1a56a799a5633ccc7429d13931e4106ef5da127d7e3
-  .github/workflows/image.yml  sha256 07ee03a611e530c57e98e353509b40c8c378748800a1437280e92cff9e324037
+  .github/workflows/image.yml  sha256 c1890414b6a70897e2915e3a90f53179408ca32597307afb31fa3153f115b49e
   .github/workflows/public-text.yml  sha256 97151acd9e843db1ea2c78b98b98292f988895bbda4692e5c948c148f86e2907
   .github/workflows/release.yml  sha256 77061b1b0cf5e740bb629d61c71ffef367f69a83e87e66b420f0094652d0c607
   .github/workflows/scorecard.yml  sha256 0cf17ddfdfc913e415a80f8c0c14f23e584fe375930d00a53b9787b8a6cd8566
@@ -96,7 +96,7 @@ files:
   cmd/keyclerk-lobby/kinds_test.go  sha256 6f60d23e15949992e6d5c8d9bbfc8da7a24492591b8ff95d2ab69b27f98c9724
   cmd/keyclerk-lobby/lobby.go  sha256 04c82e45b64d9888a0172e761c43de6d54160d3ec411262da0dee374da090378
   cmd/keyclerk-lobby/lobby_test.go  sha256 e9eb96c2a83dc1fb138370410b9993bd526baad5d2da288ead827aa032afeb7d
-  cmd/keyclerk-lobby/mail.go  sha256 7a5e9a0d907cab04d37af1b6607384246e25b38aeb4ae79bc1121fb90f14f5fc
+  cmd/keyclerk-lobby/mail.go  sha256 345a80cff67cbcdd74f51cec04f0799c96f99550566ee1bf558b9abbc1fb72c3
   cmd/keyclerk-lobby/main.go  sha256 b3c3adee6780d0f1152470e48f6a23a3a8b9d2105085b962f6ff8ef60be272ba
   cmd/keyclerk-lobby/manifest.go  sha256 53adcc713b98dfa22f030734906b077c255286182aa8978dbc303b545eafd8d9
   cmd/keyclerk-lobby/manifest_test.go  sha256 a93c372176285fddda51e40a702a799005ef34ca08e12faf62591f92a85fca18
