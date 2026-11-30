@@ -4,7 +4,7 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
-- 0.31.1 (0.31.0 was tagged but never released): people and the desk's first UX pass: engagements with their details checked by the checking signer, one
+- 0.31.2 (0.31.0 and 0.31.1 were tagged but never released): people and the desk's first UX pass: engagements with their details checked by the checking signer, one
   effective end shown on every holder view with its reason, the sponsor rule as policy, N59 to N61 judged by the
   signer, the migration to engagements with confirmations (#45 slice 1a); the lobby and the desk's intake of its
   requests (#21, #27); partner seat pools; sign-out that ends the partner organisation's session (#22); the desk's

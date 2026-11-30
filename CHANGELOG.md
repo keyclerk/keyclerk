@@ -3,6 +3,11 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.31.2 (2026-11-30)
+- The release is published again as 0.31.2: the release runs of 0.31.0 and 0.31.1 did not start (the provenance
+  workflow and the actions it calls were not yet allowed), so nothing of either reached PyPI or GitHub releases.
+  0.31.2 holds their changes.
+
 ## 0.31.1 (2026-11-30)
 - The release is published again as 0.31.1: 0.31.0 was tagged but its release run did not start (a provenance
   workflow the repository did not yet allow), so nothing of 0.31.0 reached PyPI or GitHub releases. 0.31.1 holds
