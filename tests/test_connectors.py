@@ -333,3 +333,23 @@ def test_keycloak_reads_usernames_and_only_verified_emails_for_edge_leases(scim)
     kc.read_full()
     assert kc.emails == {"idp:ann": ann_mail}
     assert set(kc.usernames) == {"idp:ann", "idp:bert"}
+
+
+def test_a_401_from_the_admin_api_names_keycloaks_audience_check(monkeypatch):
+    """Keycloak 26.8.2 (CVE-2026-19688) answers 401 to an admin API token without the kc-admin-api scope; found by
+    on 26.8.2-3: the reconciler must say what is missing, not just 'HTTP Error 401'."""
+    import io
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    def refuse(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b""))
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    kc = KeycloakTarget(keycloak="http://localhost:1", realm="t", base="http://localhost:1/scim/v2", admin_token="x")
+    with pytest.raises(PermissionError, match="kc-admin-api") as e:
+        kc._admin("/groups")
+    assert "reader" in str(e.value)
+    with pytest.raises(PermissionError, match="writer"):
+        kc._admin("/groups/x", method="PUT", body={}, write=True)

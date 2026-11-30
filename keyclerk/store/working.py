@@ -203,6 +203,10 @@ def working_doc(ix: StoreIx, reach: set[str], revision: int | None) -> dict:
         if kind not in doc and kind in R.KINDS and kind not in R.OPTIONAL:
             doc[kind] = []
     doc.setdefault("suspensions", [])
+    for kind in ("engagements", "engagement_confirmations"):    # review R12: N59 resolves an engagement a reached
+        recs = [r for _, r in view.scan(kind)]                  # record names; one per person, so they stay small
+        if recs:
+            doc[kind] = recs
     for kind in L.PROOF_KINDS:
         recs = [RP._token(view, p) for p in ix.small(kind)] if kind in KIND_BOUND else []
         if recs:

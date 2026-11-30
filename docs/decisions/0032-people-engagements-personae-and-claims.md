@@ -68,7 +68,7 @@ What exists today:
 
 ### Engagements
 8. **An engagement** is a person's relationship with an organisation over a time: a kind (employee, contractor, partner
-   staff, visitor), a source (an HR feed, a vendor management system, a sponsor's invitation, a signed people
+   staff, visitor, associate: a person who comes regularly with no employer, 0037), a source (an HR feed, a vendor management system, a sponsor's invitation, a signed people
    register), a sponsor, a start and an end, and a state (proposed, active, suspended, ended). Owning an agent or a
    workload is not an engagement but a duty that hangs off one; when that engagement ends the duty passes to a named
    successor or what is owned is suspended (L1).

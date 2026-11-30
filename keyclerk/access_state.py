@@ -29,15 +29,19 @@ def revoked_ids(doc: dict, at: datetime | None = None) -> set[str]:
 
 
 def suspended(doc: dict, anchor: str, at: datetime) -> bool:
-    """A suspension holds from its start until two different people other than the suspender lift it."""
+    """A suspension holds from its start until two different people other than the suspender and the suspended lift
+    it. It is a person's, not an anchor's (#20, decision 0038): a suspension made on any of a person's anchors holds for
+    all of them, and lifters are counted as people, so the person's other anchor is never one of them."""
+    from keyclerk import delegation as D
     for s in doc.get("suspensions", []):
-        if s["anchor"] != anchor or _ts(s["at"]) > at:
+        if _ts(s["at"]) > at or not D.same(doc, s["anchor"], anchor) and s["anchor"] != anchor:
             continue
         lift = s.get("lifted")
         if not lift or _ts(lift["at"]) > at:
             return True
-        lifters = set(lift.get("by", []))
-        if len(lifters) < 2 or s["by"] in lifters or anchor in lifters:
+        people = {D.person_of(doc, x) or x for x in lift.get("by", [])}
+        barred = {D.person_of(doc, x) or x for x in (s["by"], s["anchor"], anchor)}
+        if len(people) < 2 or people & barred:
             return True
     return False
 

@@ -1,0 +1,31 @@
+# keyclerk-lobby (decision 0036): the static build on an empty base, run as its own user, nothing else in the image but
+# the CA roots the smarthost connection checks. The build context holds go/kccanon and cmd/keyclerk-lobby at their
+# repository paths:
+#   git archive vX.Y.Z go/kccanon cmd/keyclerk-lobby tools/distrust_cas.sh | tar -x -C ctx
+#   podman build --timestamp $(git log -1 --format=%ct vX.Y.Z) -f ctx/cmd/keyclerk-lobby/Containerfile ctx
+# Reproducible as the custodian's (issue 49): the toolchain pinned by digest, -trimpath, no build id, no VCS stamp.
+# The image holds no key, no configuration and no state: mount them (docs/lobby.md). It does not create the state
+# directory's .persistent marker; the deployer does, on the persistent volume (point 24).
+ARG GO=docker.io/library/golang:1.27-trixie@sha256:0c050feb47802ae436b9030833694a0b80160d08e3b3049ad30bf7c9e724e09d
+
+FROM ${GO} AS build
+WORKDIR /src
+COPY go/kccanon/ go/kccanon/
+COPY cmd/keyclerk-lobby/ cmd/keyclerk-lobby/
+COPY tools/distrust_cas.sh /tmp/distrust_cas.sh
+RUN sh /tmp/distrust_cas.sh   # the same trust store as the engine image (the emSign roots certifi dropped)
+WORKDIR /src/cmd/keyclerk-lobby
+RUN rm -f *_test.go ../../go/kccanon/*_test.go && CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -trimpath \
+    -ldflags "-s -w -buildid=" -o /out/keyclerk-lobby . && mkdir -p /out/state && chown 10003:10003 /out/state
+
+FROM scratch
+LABEL org.opencontainers.image.source="https://github.com/keyclerk/keyclerk" \
+      org.opencontainers.image.licenses="EUPL-1.2" \
+      org.opencontainers.image.title="keyclerk-lobby"
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/keyclerk-lobby /keyclerk-lobby
+COPY --from=build --chown=10003:10003 /out/state /state
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+USER 10003:10003
+EXPOSE 8080 8081
+ENTRYPOINT ["/keyclerk-lobby", "-config", "/config/lobby.json"]

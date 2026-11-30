@@ -39,7 +39,8 @@ KEYED = (("memberships", "membership_id"), ("delegations", "delegation_id"), ("g
          ("edges", "edge_id"), ("person_keys", "key_id"), ("edge_visit_leases", "lease_id"),   # decision 0014: every kind
          ("edge_rotations", "rotation_id"),                    # the desk adds approved_by to (Desk._with_approvals)
          ("situations", "situation_id"), ("surge_packages", "package_id"), ("leases", "lease_id"),   # and the kinds whose
-         ("review_decisions", "decision_id"))                  # 0.29 review R3, R4: a keep is signed and keyed
+         ("review_decisions", "decision_id"),                  # 0.29 review R3, R4: a keep is signed and keyed
+         ("engagement_confirmations", "confirm_id"))           # 0038 review R7: the confirmer's own word
 #   two-person rules read approved_by from records reviewed as code: a proof each, or a pin in accepted_without_proof
 MAX_ARCHIVED_KEYS = 64
 
@@ -209,6 +210,8 @@ def needs_proposal_proof(doc: dict, kind: str, rec: dict, policy: dict) -> bool:
         return True
     if kind == "review_decisions":                     # R3: a keep is the reviewer's own word, never the desk's
         return True
+    if kind == "engagement_confirmations":             # 0038 R7: what powers a migrated engagement is signed by
+        return True                                    # the confirmer, never only written by the desk
     if kind == "memberships" and D.effective_risk(doc, str(rec.get("group"))) in set(pol.get("classes") or []):
         return True
     if pol.get("root"):

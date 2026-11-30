@@ -160,6 +160,22 @@ def test_a_failed_logout_is_queued_retried_and_alerted(tmp_path):
     assert run3["logout_queue"] == 0 and b.logged_out
 
 
+def test_a_logout_the_broker_refuses_is_its_own_alert_with_why_and_what_to_do(tmp_path):
+    """Found against a deployment's realm: its writer may not manage users, so every logout got a 403 while each run exited 0
+    and removed people kept their sessions."""
+    import urllib.error
+
+    class Refusing(Broker):
+        def logout(self, uid):
+            raise urllib.error.HTTPError("http://broker/logout", 403, "Forbidden", {}, None)
+
+    b = Refusing(have={("/grants/gone", "idp:p1")}, logout_fails=True)
+    run = Rc.run_once(args(tmp_path, FIXTURES / "records.yaml"), AT, b)
+    assert run["logout_queue"] == 1 and run["logout_refused"] == 1 and "refused to log out 1 removed people" in run["alert"]
+    assert "logout_on_removal" in run["alert"] and run["applied"]                  # the removal itself still happened
+    assert not run.get("error")               # its own alert and metric: keyclerk_reconcile_failed stays a real signal
+
+
 def test_dry_run_is_the_default_and_changes_nothing(tmp_path):
     b = Broker()
     run = Rc.run_once(args(tmp_path, FIXTURES / "records.yaml", apply=False), AT, b)

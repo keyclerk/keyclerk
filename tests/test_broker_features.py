@@ -46,6 +46,21 @@ def logout_token(o, aud=AUD, **over):
     return o.broker.sign(claims)
 
 
+def test_sign_out_sends_the_sessions_id_token_as_hint_kept_server_side_only(oidc):
+    """Found in a live walk: without id_token_hint Keycloak asks "Do you want to log out?", and closing that page left
+    the broker session (a shared computer)."""
+    oidc.keep_hint("sid-1", "eyJ.id-token.ann")
+    cookie = oidc.session({"sub": "s-ann", "sid": "sid-1", "anchor": "idp:7c1f-ann", "roles": []})
+    assert "id-token" not in base64.urlsafe_b64decode(cookie.split(".")[0] + "==").decode(errors="ignore")
+    q = parse_qs(urlparse(oidc.logout_url("sid-1")).query)
+    assert q["id_token_hint"] == ["eyJ.id-token.ann"] and q["client_id"] and q["post_logout_redirect_uri"]
+    assert "id_token_hint" not in parse_qs(urlparse(oidc.logout_url("sid-1")).query)   # used once
+    assert "id_token_hint" not in parse_qs(urlparse(oidc.logout_url(None)).query)      # unknown: the broker asks
+    oidc.keep_hint("sid-2", "eyJ.id-token.eva")
+    oidc.backchannel(logout_token(oidc, sid="sid-2", sub="s-eva"))
+    assert "id_token_hint" not in parse_qs(urlparse(oidc.logout_url("sid-2")).query)   # that session is over
+
+
 def test_the_broker_ends_a_desk_session_at_once_and_a_replay_or_a_stranger_cannot(oidc):
     cookie = oidc.session({"sub": "s-ann", "sid": "sid-1", "anchor": "idp:7c1f-ann", "roles": []})
     other = oidc.session({"sub": "s-eva", "sid": "sid-2", "anchor": "idp:55bb-eva", "roles": []})

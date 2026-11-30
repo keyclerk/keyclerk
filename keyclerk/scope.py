@@ -22,8 +22,9 @@ FULL_KINDS = {"places": "places", "zones": "places", "org_units": "places", "sit
               "surge_packages": "situations", "surge_grants": "situations", "sod": "sod", "catalogue": "catalogue",
               "head": "head"}
 REASONS = ("head", "places", "situations", "sod", "catalogue", "group_tree", "schema", "root", "bound", "unknown",
-           "forced", "config")   # the metric's reason label values (keyclerk.metrics.VALUES)
+           "forced", "config", "seats")   # the metric's reason label values (keyclerk.metrics.VALUES)
 EDGE_KINDS = ("edges", "person_keys", "edge_rotations", "edge_visit_leases")
+SEAT_KINDS = ("seat_pools", "pool_deputies", "pool_confirmations")   # decision 0035 D3
 VISIT_KINDS = ("visits", "visit_events", "badges")
 EXCLUSION_READS = ("memberships", "edge_visit_leases", "edges", "admin_revocations", "groups", "edge_exclusions")
 
@@ -99,7 +100,7 @@ def covered(subject: str, reach: set[str]) -> bool:
 
 SMALL_KINDS = ("groups", "catalogue", "sod", "delegations", "admin_revocations", "approvers", "places", "zones",
                "org_units", "situations", "surge_packages", "surge_grants", "suspensions", "edges", "person_keys",
-               "edge_rotations", "edge_visit_leases", "visits", "visit_events", "badges")
+               "edge_rotations", "edge_visit_leases", "visits", "visit_events", "badges", *SEAT_KINDS)
 
 
 def norm(v):
@@ -360,12 +361,46 @@ def reach(old, new, ops: list[dict]) -> set[str] | Full:
     for k in kinds:
         if k in FULL_KINDS:
             return Full(FULL_KINDS[k])
+    ixs = tuple(x if isinstance(x, Ix) else DocIx(x) for x in (old, new))
+    if _seat_change(ixs, ops):
+        return Full("seats")
     if touched_schema_errors(new, ops):          # the old state meets the schema: every record in it was validated
         return Full("schema")                    # when a change touched it (the background check verifies the whole)
     try:
-        return _reach(tuple(x if isinstance(x, Ix) else DocIx(x) for x in (old, new)), ops)
+        return _reach(ixs, ops)
     except Wide:
         return Full("bound")
+
+
+def _seat_change(ixs, ops) -> bool:
+    """A change a seat pool's rules read (decision 0035 D3) is judged in full: the pools, their deputies and
+    confirmations; a seat, or any membership of a pool's group, and the revocation of either; and, while pools exist,
+    persons (an organisation), delegations (a sponsor's chain), groups (a class) and suspensions. Coarse and sound;
+    a reach that follows the pools precisely is later work."""
+    pools = [p for x in ixs for p in x.small("seat_pools")]
+    if not pools and not any(op["kind"] in SEAT_KINDS for op in ops):
+        return False
+    groups = {p["group"] for p in pools}
+    seat_ids = {p["pool_id"] for p in pools} | {d["deputy_id"] for x in ixs for d in x.small("pool_deputies")}
+    for op in ops:
+        kind, key = op["kind"], op["key"]
+        if kind in SEAT_KINDS or kind in ("persons", "delegations", "groups", "suspensions"):
+            return True
+        if kind == "memberships":
+            for x in ixs:
+                m = x.get(kind, key)
+                if m is not None and (str(m.get("under", "")).startswith("pool:") or m.get("group") in groups):
+                    return True
+        if kind == "admin_revocations":
+            for x in ixs:
+                r = x.get(kind, key)
+                rid = (r or {}).get("id", str(key).rsplit(".", 1)[0])
+                if rid in seat_ids:
+                    return True
+                m = x.get("memberships", rid)
+                if m is not None and (str(m.get("under", "")).startswith("pool:") or m.get("group") in groups):
+                    return True
+    return False
 
 
 def _reach(ix, ops):

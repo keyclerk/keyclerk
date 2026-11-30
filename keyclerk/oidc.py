@@ -32,6 +32,8 @@ MAX_LOGOUT_BODY = 16 * 1024
 MAX_REVOKED = 100000
 FLOW_SECONDS = 300
 MAX_FLOWS = 1000
+MAX_HINTS = 20000               # ID tokens kept for sign-out (id_token_hint), oldest evicted
+HINT_SECONDS = 12 * 3600       # longer than the broker sessions deployments allow (8 h is a common SSO maximum)
 
 
 def _b64d(s: str) -> bytes:
@@ -98,6 +100,7 @@ class Oidc:
     jwks_at: float = 0.0
     approval_acr: str | None = None
     revoked: OrderedDict = field(default_factory=OrderedDict)    # ("sub" | "sid", value) -> when the broker ended it
+    hints: OrderedDict = field(default_factory=OrderedDict)      # broker sid -> (ID token, when): server-side only
     resolve: object = None             # claims -> the person as the records name them (decision 0028), set by the desk
 
     def anchor_of(self, *claim_sets: dict) -> str | None:
@@ -138,11 +141,26 @@ class Oidc:
                 q["claims"] = json.dumps({"id_token": {"acr": {"essential": True, "values": [self.approval_acr]}}})
         return f"{self.public_issuer}/protocol/openid-connect/auth?{urllib.parse.urlencode(q)}", self._sign(state)
 
-    def logout_url(self) -> str:
-        """Ends the broker's session too, so the next sign-in may be someone else; back to this page after."""
+    def logout_url(self, sid: str | None = None) -> str:
+        """Ends the broker's session too, so the next sign-in may be someone else; back to this page after. With the
+        session's ID token as id_token_hint the broker ends it at once; without one (a desk restart, another desk node)
+        it asks the person to confirm, and closing that page would leave the broker session (found in a live walk)."""
         back = self.redirect_uri.rsplit("/", 1)[0] + "/"
         q = {"client_id": self.client_id, "post_logout_redirect_uri": back}
+        hint = self.hints.pop(sid, None) if sid else None
+        if hint and time.time() - hint[1] <= HINT_SECONDS:
+            q["id_token_hint"] = hint[0]
         return f"{self.public_issuer}/protocol/openid-connect/logout?{urllib.parse.urlencode(q)}"
+
+    def keep_hint(self, sid: str, id_token: str) -> None:
+        """The ID token for this broker session, kept in memory for sign-out; never in the cookie (it is signed, not
+        encrypted, and the token names the person)."""
+        if not sid or not id_token:
+            return
+        now = time.time()
+        while self.hints and (len(self.hints) >= MAX_HINTS or now - next(iter(self.hints.values()))[1] > HINT_SECONDS):
+            self.hints.popitem(last=False)
+        self.hints[sid] = (id_token, now)
 
     def login_url(self) -> str:
         return self.login()[0]
@@ -180,6 +198,7 @@ class Oidc:
             raise guard.InputRejected("nonce mismatch")
         if purpose:
             return purpose, {"id_token": body.get("id_token", ""), "claims": idc}
+        self.keep_hint(str(idc.get("sid", ""))[:200], body.get("id_token", ""))
         return None, self.session({"sid": guard.text(str(idc.get("sid", "")), "sid", 200),
                                    "sub": guard.text(str(claims.get("sub", "")), "sub", 200),
                              "name": guard.text(str(idc.get("preferred_username", "")), "name", 200),
@@ -266,6 +285,8 @@ class Oidc:
         if not sub and not sid:
             raise guard.InputRejected("logout token names no one")
         self.seen_jti[jti] = now
+        if sid:
+            self.hints.pop(str(sid)[:200], None)              # that broker session is over: its sign-out hint too
         for key in (("sub", sub), ("sid", sid)):
             if key[1]:
                 self.revoked[(key[0], str(key[1])[:200])] = now

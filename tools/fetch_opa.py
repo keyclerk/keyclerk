@@ -11,9 +11,9 @@ import stat
 import sys
 import urllib.request
 
-VERSION = "v1.21.1"
+VERSION = "v1.23.0"        # 2026-11-26; compiles the same module bytes as 1.21.0 (checked 2026-11-29)
 URL = f"https://github.com/open-policy-agent/opa/releases/download/{VERSION}/opa_linux_amd64_static"
-SHA256 = "668506eb17a2eaa1fce6cc0d1f42ef85125d4ac5bda5fc74d1152d0c77145031"
+SHA256 = "5a3fe2aee94c370a5cdf59acca2101e2a48ae17d2cf911d45f0af6cdd3fe4e6a"   # its published .sha256
 
 
 def fetch(dest: str) -> None:

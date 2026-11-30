@@ -64,6 +64,7 @@ ROUTES = [
     ("GET", "/groups", lambda d, w, p, b: d.groups(w)),
     ("GET", "/groups/{group_id}", lambda d, w, p, b: d.group(w, p["group_id"])),
     ("GET", "/delegations", lambda d, w, p, b: d.delegations(w)),
+    ("GET", "/seats", lambda d, w, p, b: d.seat_pools(w)),                       # decision 0035 D3
     ("GET", "/delegations/tree", lambda d, w, p, b: d.delegation_tree(w, p.get("at"))),
     ("GET", "/visits", lambda d, w, p, b: d.visits(w)),
     ("GET", "/visits/{visit_id}", lambda d, w, p, b: d.visit_detail(w, p["visit_id"], p.get("at"))),
@@ -79,8 +80,15 @@ ROUTES = [
     ("POST", "/changes/{change_id}/approval-sign-in", lambda d, w, p, b: d.statement(w, p["change_id"])),
     ("POST", "/changes/{change_id}/withdraw", lambda d, w, p, b: d.withdraw(w, p["change_id"])),
     ("GET", "/broker", lambda d, w, p, b: d.broker(w)),
+    ("GET", "/engagements/migration", lambda d, w, p, b: d.migration(w)),        # decision 0038 point 26
+    # issue #21: requests taken in from the lobby (decision 0036), for the people who decide them
+    ("GET", "/lobby/requests", lambda d, w, p, b: d.lobby_requests(w)),
+    ("POST", "/lobby/requests/{reference}/open", lambda d, w, p, b: d.lobby_open(w, p["reference"])),
+    ("POST", "/lobby/requests/{reference}/decide", lambda d, w, p, b: d.lobby_decide(w, p["reference"], b)),
     # decision 0014: what a person and an edge's officer do
     ("GET", "/me/keys", lambda d, w, p, b: d.my_keys(w)),
+    ("GET", "/me/seats", lambda d, w, p, b: d.my_seats(w)),                     # decision 0035 D3: a holder's own
+    ("GET", "/me/leases", lambda d, w, p, b: d.my_leases(w)),                   # issue #24: a holder's own leases
     ("GET", "/relay", lambda d, w, p, b: d.relay_list(w)),
     ("POST", "/relay/{relay_id}/take", lambda d, w, p, b: d.relay_take(w, p["relay_id"])),
     ("POST", "/relay/{relay_id}/confirm", lambda d, w, p, b: d.relay_confirm(w, p["relay_id"])),
@@ -124,6 +132,33 @@ def _request_validator():
     import jsonschema
     c = contract()
     return jsonschema.Draft202012Validator({"$ref": "#/components/schemas/ChangeRequest", "components": c["components"]})
+
+
+def raise_contract_errors(body) -> None:
+    """A change request against the contract, naming the first error by its path and what is wrong (#29): validated
+    against its own action's schema, so the answer never echoes the request back cut short."""
+    action = body.get("action") if isinstance(body, dict) else None
+    name = f"Request_{action}" if isinstance(action, str) else None
+    if name is None or name not in contract()["components"]["schemas"]:
+        errs = sorted(_request_validator().iter_errors(body), key=lambda x: x.path)
+        if errs:
+            raise ApiError(400, "invalid", "the request does not match the contract: action: not one of the actions "
+                                           "the contract lists")
+        return
+    errs = sorted(_schema_validator(name).iter_errors(body), key=lambda x: (list(x.path), x.validator))
+    if errs:
+        e = errs[0]
+        where = "/".join(str(p) for p in e.absolute_path) or action
+        what = e.message if e.validator in ("additionalProperties", "required", "enum", "const", "maxItems", "minItems",
+                                            "maxLength", "minLength", "type") else f"fails {e.validator}"
+        raise ApiError(400, "invalid", f"the request does not match the contract: {where}: {what}"[:300])
+
+
+@lru_cache(maxsize=16)
+def _schema_validator(name: str):
+    import jsonschema
+    c = contract()
+    return jsonschema.Draft202012Validator({"$ref": f"#/components/schemas/{name}", "components": c["components"]})
 
 
 def _qs(query: str, max_num_fields: int) -> dict:
@@ -434,14 +469,20 @@ def handler(desk: Desk, auth, allowed_hosts: set[str], api_clients: tuple[str, .
                 if ctype != "application/json":
                     raise ApiError(415, "unsupported_media", "send application/json")
                 body = guard.load_json_bytes(raw, "request", MAX_BODY)
-                errs = sorted(_request_validator().iter_errors(body), key=lambda x: x.path)
-                if errs:
-                    raise ApiError(400, "invalid", "the request does not match the contract: " + errs[0].message[:200])
+                raise_contract_errors(body)
                 return body
             if path.startswith("/api/v1/edge/") or re.fullmatch(r"/api/v1/edges/[^/]+/(ceiling|unlock|incidents/[^/]+/close)", path):
                 if ctype != "application/json":
                     raise ApiError(415, "unsupported_media", "send application/json")
                 return guard.load_json_bytes(raw, "request", MAX_BODY)
+            if re.fullmatch(r"/api/v1/lobby/requests/[^/]+/decide", path):          # issue #21
+                if ctype != "application/json":
+                    raise ApiError(415, "unsupported_media", "send application/json")
+                body = guard.load_json_bytes(raw, "request", MAX_BODY)
+                errs = list(_schema_validator("LobbyDecision").iter_errors(body))
+                if errs:
+                    raise ApiError(400, "invalid", "the request does not match the contract: " + errs[0].message[:200])
+                return body
             if path.endswith("/approve") and raw.strip() not in (b"", b"{}"):
                 if ctype != "application/json":
                     raise ApiError(415, "unsupported_media", "send application/json")
@@ -475,8 +516,9 @@ def handler(desk: Desk, auth, allowed_hosts: set[str], api_clients: tuple[str, .
             if u.path == "/logout":
                 if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none"):
                     raise ApiError(403, "csrf", "sign out from this site")      # another site cannot sign you out
+                who = auth.who(cookies.get(COOKIE)) or {}
                 return self._send(302, b"", "text/plain", (("Set-Cookie", f"{COOKIE}=; Max-Age=0; {flags}"),
-                                                           ("Location", auth.logout_url())))
+                                                           ("Location", auth.logout_url(who.get("sid")))))
             q = _qs(u.query, max_num_fields=10)
             try:
                 purpose, value = auth.complete(q.get("code", [""])[0], q.get("state", [""])[0], cookies.get(FLOW_COOKIE, ""))
@@ -764,6 +806,13 @@ def main(argv: list[str]) -> int:
         desk.store.note({"change_id": "C-" + secrets.token_hex(6), "action": "config_finding", "actor": None,
                          "outcome": "finding", "records": {}, "reasons": [], "summary": finding})
     threading.Thread(target=_visit_timers, args=(desk,), name="visit-timers", daemon=True).start()
+    lobby_cfg = config.current().get("lobby")
+    if lobby_cfg:                                   # issue #21: the desk takes in its lobby's requests itself
+        from keyclerk.lobby import intake
+        desk.lobby = intake.Intake(desk, dict(lobby_cfg))
+        threading.Thread(target=intake.run, args=(desk.lobby, lobby_cfg.get("poll_seconds", 30)), name="lobby",
+                         daemon=True).start()
+        print(f"KeyClerk lobby intake from {lobby_cfg['url']} as {lobby_cfg['home']}", flush=True)
     if hasattr(store, "refresh"):
         threading.Thread(target=_follow, args=(store,), name="follow-signer", daemon=True).start()
     from keyclerk import health

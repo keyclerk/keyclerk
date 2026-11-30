@@ -232,6 +232,18 @@ class LogStore(DeskFiles):
                       | {"outcome": "applied", "link": seq, "recovered": True,
                          "reasons": ["the desk stopped before it wrote this line: written at its next start"]})
 
+    def aside_put(self, kind: str, key: str, rec: dict) -> None:   # notes, engagement details: the side table
+        self.store.side_put(kind, key, rec)
+
+    def aside_get(self, kind: str, key: str) -> dict | None:
+        return self.store.side_get(kind, key)
+
+    def aside_delete(self, kind: str, key: str) -> None:
+        self.store.side_delete(kind, key)
+
+    def aside_scan(self, kind: str):
+        return self.store.side_scan(kind)
+
     def inward(self, value: str) -> str | None:
         """The internal anchor for a value naming a person, or None when the store knows no such person (0028)."""
         return A.inward(self.store, value)
@@ -302,8 +314,15 @@ class LogStore(DeskFiles):
         if why:
             raise Refusal(why)
         change = {"ops": ops, "entry": entry}
+        from keyclerk import engagements as G             # decision 0038 point 4: the details go with the change
+        details = []
+        for op in ops:
+            if op["op"] == "put" and op["kind"] == "engagements":
+                d = self.store.side_get("engagement_details", op["key"])
+                if d is not None and G.digest(d) == op["record"].get("digest"):
+                    details.append(d)
         try:
-            answer = self._signer.propose(self.follower.base(), change, tokens, rows or None)
+            answer = self._signer.propose(self.follower.base(), change, tokens, rows or None, details=details or None)
         except SignerRefused as e:
             if str(e).startswith("stale"):           # another writer, or a link this desk has not followed yet
                 try:

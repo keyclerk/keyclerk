@@ -582,7 +582,7 @@ class EdgeSealer:
                 if r is None:
                     raise EdgeRefused(f"{edge_id} is not ended in the signer's records")
                 at = D._ts(r["at"])
-                return E.ended_notice(self.key, edge_id, at, r.get("reason", ""),
+                return E.ended_notice(self.key, edge_id, at, r.get("reason") or r.get("reason_code", ""),   # 0038 H2
                                       edge_records.node_keys(edge_records.current(doc, e, at)))
             e = edge_records.current(doc, self._edge(doc, edge_id, now), now)
             if kind == "time":

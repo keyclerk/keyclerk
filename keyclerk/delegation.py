@@ -125,12 +125,20 @@ def purpose_of(doc: dict, anchor: str) -> str:
     return next((x["purpose"] for x in p.get("personas") or [] if x["anchor"] == anchor), "unspecified")
 
 
-def membership_input(doc: dict, anchor: str, risk: str) -> dict:
+def membership_input(doc: dict, anchor: str, risk: str, seat: bool = False) -> dict:
+    """seat: the membership judged is a seat in a partner's pool, given directly in the group (decision 0035 D3)."""
     p = person_rec(doc, anchor) or {}
     director = p.get("director")
     return {"member": {"kind": kind_of(doc, anchor), "purpose": purpose_of(doc, anchor),
-                       "director_kind": kind_of(doc, director) if director else ""},
+                       "director_kind": kind_of(doc, director) if director else "", "seat": seat},
             "group": {"risk": risk}, "settings": identity_rules()}
+
+
+def _seated(doc: dict, gid: str, at: datetime) -> set[str]:
+    """Who holds an active seat of a partner's pool directly in this group (decision 0035 D3)."""
+    return {m["member"]["anchor"] for m in doc.get("memberships", []) if m["group"] == gid
+            and str(m["under"]).startswith("pool:") and "anchor" in m["member"]
+            and membership_status(doc, m, at) == "active"}
 
 
 def identity_errors(doc: dict) -> list[str]:
@@ -188,7 +196,7 @@ def persona_impact(doc: dict, at: datetime, people: dict | None = None) -> list[
         out.append({"group": "(privileged groups)", "anchor": root, "what": "the root",
                     "reasons": ["power over a privileged group is used from an admin persona, not a daily account"]})
     for d in doc.get("delegations", []):
-        if chain_status(doc, d["delegation_id"], at)[0] != "ok":
+        if not can_act(doc, d, at):
             continue
         risk = effective_risk(doc, d["group"])
         p = person_rec(doc, d["delegate"]) or {"anchors": [d["delegate"]]}
@@ -335,6 +343,9 @@ def chain_status(doc: dict, did: str, at: datetime) -> tuple[str, datetime | Non
     period runs; ("dead", None) otherwise. Acting needs "ok"; what was made under the chain survives "grace"."""
     if did == "root":
         return ("ok", None)
+    if isinstance(did, str) and did.startswith("pool:"):     # a seat: its pool, then the sponsor's chain (0035 D3)
+        from keyclerk import seats
+        return seats.chain_status(doc, did, at)
     links = chain(doc, did)
     if not links or links[-1]["parent"] != "root":
         return ("dead", None)
@@ -352,6 +363,18 @@ def chain_status(doc: dict, did: str, at: datetime) -> tuple[str, datetime | Non
                 return ("dead", None)
             grace_until = min(grace_until or until, until)
     return ("grace", grace_until) if grace_until else ("ok", None)
+
+
+def _suspended(doc: dict, anchor: str, at: datetime) -> bool:
+    from keyclerk.access_state import suspended
+    return suspended(doc, anchor, at)
+
+
+def can_act(doc: dict, d: dict, at: datetime) -> bool:
+    """A delegate acts under a delegation only while its whole chain holds and the delegate is not suspended (#20,
+    decision 0038): a suspended person holds no power. What they made before stays under the chain's own rules."""
+    from keyclerk.access_state import suspended
+    return chain_status(doc, d["delegation_id"], at)[0] == "ok" and not suspended(doc, d["delegate"], at)
 
 
 def _descendants(doc: dict, did: str) -> list[dict]:
@@ -407,7 +430,7 @@ def _manages(doc: dict, anchor: str, gid: str | None, at: datetime) -> bool:
     other."""
     return gid is not None and any(
         same(doc, d["delegate"], anchor) and covers(doc, d["group"], gid) and place_covers(doc, d, gid)
-        and chain_status(doc, d["delegation_id"], at)[0] == "ok" for d in doc.get("delegations", []))
+        and can_act(doc, d, at) for d in doc.get("delegations", []))
 
 
 def _reciprocal_days(doc: dict, approver: str, actor: str, made: datetime, exclude: str | None) -> float | None:
@@ -450,6 +473,7 @@ def second_key_facts(doc: dict, approvers: list[str], actor: str, member: str | 
         out.append({"anchor": a, "kind": kind_of(doc, a), "actor": same(doc, a, actor), "member": same(doc, a, member),
                     "root": same(doc, a, root), "in_chain": person_of(doc, a) in inside,
                     "tainted": _tainted(doc, a, made, at), "officer": same(doc, a, officer),
+                    "suspended": _suspended(doc, a, at),                            # #20: no power while suspended
                     "named": named_approver(doc, a, at), "manager": _manages(doc, a, group, at),   # standing as it stands now
                     "unit_differs": None if not (u and au) else u != au,
                     "reciprocal_days_ago": _reciprocal_days(doc, a, actor, made, exclude),
@@ -581,7 +605,7 @@ def authority(doc: dict, actor: str, gid: str, power: str, at: datetime) -> str 
         if enforcing and actor_errors(doc, actor, d["delegate"], gid):
             continue
         if (same(doc, d["delegate"], actor) and power in d["powers"] and covers(doc, d["group"], gid)
-                and place_covers(doc, d, gid) and risk <= RISK[d["max_risk"]] and chain_status(doc, d["delegation_id"], at)[0] == "ok"
+                and place_covers(doc, d, gid) and risk <= RISK[d["max_risk"]] and can_act(doc, d, at)
                 and not attenuation_errors(doc, d)):
             return d["delegation_id"]
     return None
@@ -764,6 +788,10 @@ def membership_errors(doc: dict, m: dict, at: datetime | None = None, identity: 
         if not same(doc, actor, root_at(doc, t0)):
             errs.append(f"{mid}: made under root by someone who did not hold it then")
         days = R["root_max_membership_days"]
+    elif m["under"].startswith("pool:"):                     # a seat a partner's account manager gave (0035 D3)
+        from keyclerk import seats
+        seat_errs, days = seats.seat_errors(doc, m, risk)
+        errs += seat_errs
     else:
         d = _delegations(doc).get(m["under"])
         if d is None or not same(doc, d["delegate"], actor):
@@ -785,14 +813,15 @@ def membership_errors(doc: dict, m: dict, at: datetime | None = None, identity: 
     keys = sk["counting"]
     needs_key = risk == "privileged" or (kind == "rule" and risk == "elevated") or (
         member and RISK[risk] >= 1 and any(same(doc, member, d["delegate"]) for d in doc.get("delegations", [])))
-    if needs_key and not keys:
+    if needs_key and not keys and not m["under"].startswith("pool:"):   # a seat's key is its sponsor (seats)
         errs.append(f"{mid}: needs a second key from outside the actor's chain ({risk} group)" + _not_counting(sk))
     if kind == "anchor":
         if same(doc, member, actor):
             errs.append(f"{mid}: the actor added themselves")
         if identity:                                     # decision 0011: who may be a member of a group of this class
             from keyclerk import policy_wasm
-            errs += [f"{mid}: {r}" for r in policy_wasm.identity("membership", membership_input(doc, member, risk))]
+            errs += [f"{mid}: {r}" for r in policy_wasm.identity(
+                "membership", membership_input(doc, member, risk, seat=m["under"].startswith("pool:")))]
     elif kind == "group":
         errs += _include_errors(doc, m, now)
     else:
@@ -918,7 +947,8 @@ def _effective_members(doc: dict, gid: str, at: datetime, people: dict | None = 
     if persona_mode() == "enforce" and out:             # 0011a: every effective member, however they came in
         from keyclerk import policy_wasm
         risk = effective_risk(doc, gid)
-        out = {a for a in out if not policy_wasm.identity("membership", membership_input(doc, a, risk))}
+        seated = _seated(doc, gid, at)
+        out = {a for a in out if not policy_wasm.identity("membership", membership_input(doc, a, risk, seat=a in seated))}
     agents = [a for a in out if kind_of(doc, a) == "agent"]
     if agents:                                   # an agent acts on behalf of its director: no further than them (0011)
         from keyclerk import policy_wasm
@@ -990,7 +1020,8 @@ def _member_of(doc: dict, anchor: str, gid: str, at: datetime, people: dict | No
         return False
     if persona_mode() == "enforce":                    # 0011a, as effective_members applies it to every member
         from keyclerk import policy_wasm
-        if policy_wasm.identity("membership", membership_input(doc, anchor, effective_risk(doc, gid))):
+        if policy_wasm.identity("membership", membership_input(doc, anchor, effective_risk(doc, gid),
+                                                                seat=anchor in _seated(doc, gid, at))):
             return False
     if kind_of(doc, anchor) == "agent":                # 0011: an agent reaches no further than its director
         from keyclerk import policy_wasm
@@ -1227,6 +1258,12 @@ def check(doc: dict, memberships: set[str] | None = None, sod: set[str] | None =
     known |= {r[k] for kind, k in (("edges", "edge_id"), ("person_keys", "key_id"), ("edge_visit_leases", "lease_id"),
                                    ("edge_exclusions", "exclusion_id"))   # 0.29 review X2: an exclusion ends too
               for r in doc.get(kind, [])}                                 # decision 0014: end_edge_record
+    from keyclerk import seats
+    known |= seats.known_ids(doc)                                         # decision 0035 D3: pools and their deputies
+    errs += seats.check(doc)
+    from keyclerk import engagements
+    errs += engagements.kind_errors(doc)                                  # decision 0038 point 5
+    errs += engagements.record_errors(doc)                                # decision 0038 N59
     errs += [f"admin revocation of unknown id {r['id']}" for r in doc.get("admin_revocations", []) if r["id"] not in known]
     return list(dict.fromkeys(errs))
 
@@ -1246,7 +1283,7 @@ def membership_check(doc: dict, m: dict) -> list[str]:
     else:
         errs = membership_errors(doc, m)
     if st == "invalid" and not m.get("standby_from"):
-        errs += [e + " (now)" for e in membership_errors(doc, m, at=clock.now())]
+        errs += [e + " (now)" for e in membership_errors(doc, m, at=clock.now()) if e not in errs]
     return errs
 
 
@@ -1285,7 +1322,7 @@ def opa_data(doc: dict, at: datetime) -> dict:
                        "max_risk": "privileged", "max_membership_days": R["root_max_membership_days"],
                        "chain_people": [root]}]
     for d in doc.get("delegations", []):
-        if (chain_status(doc, d["delegation_id"], at)[0] == "ok" and not attenuation_errors(doc, d)
+        if (can_act(doc, d, at) and not attenuation_errors(doc, d)
                 and compromised_from(doc, d["delegate"], at) is None):
             auth.setdefault(d["delegate"], []).append({
                 "delegation_id": d["delegation_id"], "powers": sorted(d["powers"]), "max_risk": d["max_risk"],

@@ -1,5 +1,6 @@
 #!/bin/sh
 # The engine's gate: unit tests, the Rego tests, and the guard that no deployment is named.
 set -e
+python tools/build_policy.py --from-records    # the compiled policies, reproduced from their sources
 python -m pytest -q
 opa test keyclerk/policy/

@@ -4,7 +4,7 @@
 #
 # A candidate (one approver of one record) has the facts:
 #   anchor, kind ("tenant" | "external" | "agent"), actor, member, root (booleans: is that person),
-#   in_chain (inside the actor's delegation chain, above or below), tainted (compromised at the time),
+#   in_chain (inside the actor's delegation chain, above or below), tainted (compromised at the time), suspended (#20),
 #   officer (the security officer), named (a named approver appointed for the time), manager (holds a power over
 #   the group or a group above it, through a chain other than the actor's), unit_differs (true | false | null when a
 #   unit is unknown), reciprocal_days_ago (days since the actor's key was on a change this approver made, the favour this
@@ -26,6 +26,7 @@ independent(c) if {
 	not c.root
 	not c.in_chain
 	not c.tainted
+	not object.get(c, "suspended", false) # a suspended person holds no power (#20, decision 0038)
 }
 
 # Standing for the purpose: by role, by appointment, or by managing the group through another chain.
@@ -66,6 +67,7 @@ checks(c, p) := [
 	[c.root == true, "the root is never a second key"],
 	[c.in_chain == true, "inside the actor's chain of delegations"],
 	[c.tainted == true, "compromised at the time"],
+	[object.get(c, "suspended", false) == true, "suspended: a suspended person holds no power"],
 	[has_standing(c) == false, "no standing: not the security officer, a named approver, or a manager of the group through another chain"],
 	[is_reciprocal(c, p), "returns a favour: the actor approved a change of theirs within the reciprocity window"],
 ]

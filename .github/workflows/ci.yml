@@ -32,8 +32,8 @@ jobs:
         run: python tools/fetch_opa.py
       - name: Policy tests
         run: opa test keyclerk/policy/
-      - name: Compiled policies match their sources
-        run: python tools/build_policy.py --check
+      - name: The policies, compiled from their sources; each must reproduce the hash its record names
+        run: python tools/build_policy.py --from-records && python tools/build_policy.py --check
       - name: Test suite
         run: timeout 1500 python -m pytest -q -p no:cacheprovider --durations=15
   hygiene:

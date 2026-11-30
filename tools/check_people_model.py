@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 SPEC = Path(__file__).resolve().parent.parent / "docs" / "specs" / "People.als"
-EXPECTED = 14                       # the commands in People.als: a lost check fails loudly
+EXPECTED = 18                       # the commands in People.als: a lost check fails loudly
 
 
 def alloy(jar: str, *args: str) -> str:

@@ -1,5 +1,5 @@
 profile: engine
-KeyClerk: 0.30.0
+KeyClerk: 0.31.0
 files:
   .clusterfuzzlite/Dockerfile  sha256 6bf1105f920b65f7e42987704590747b52c3aa73b5c48f476d13c5dd06119b9e
   .clusterfuzzlite/build.sh  sha256 a4b4235d0cb4106745be0c991160b548925951fcc8bd2c209fa8fb7a377f5484
@@ -14,17 +14,18 @@ files:
   .github/dependabot.yml  sha256 799ac133b81a5c20b071549ba758b60e465b48d7ab910d37e765730681d5ff21
   .github/pull_request_template.md  sha256 e3fd3fb66855bff4cf3c9129b2b27891ddba22b6bd9e02945491783accaf211b
   .github/workflows/cflite.yml  sha256 78901a94d77e75df1f60917e047518dac96c7ba07248bb7fe64993f941bb55e2
-  .github/workflows/ci.yml  sha256 c8af0732e842e5ab21390e7a6e53c4d416468667ab62660fe3328d832a6a23e1
+  .github/workflows/ci.yml  sha256 eb454909f2b513b5bfcaf788bc90353e77414f762479da1a85fc6fc0297e0235
+  .github/workflows/codeql.yml  sha256 20b46a3eb6c532b8a8c8dbaa52f7329cbaa30af7d40b2808482015161c7cd03e
   .github/workflows/image-rebuild.yml  sha256 0de5d791d8e40374f635b1a56a799a5633ccc7429d13931e4106ef5da127d7e3
-  .github/workflows/image.yml  sha256 0c02012ff069ed83f28b50a9cb0356722f994ced0952ed5d2c94f4ada1b777a2
+  .github/workflows/image.yml  sha256 c1890414b6a70897e2915e3a90f53179408ca32597307afb31fa3153f115b49e
   .github/workflows/public-text.yml  sha256 97151acd9e843db1ea2c78b98b98292f988895bbda4692e5c948c148f86e2907
-  .github/workflows/release.yml  sha256 be5194cf82368759180d84feaccd520b285ecfc7e2ff6a9aa1b9c75002a270a8
+  .github/workflows/release.yml  sha256 77061b1b0cf5e740bb629d61c71ffef367f69a83e87e66b420f0094652d0c607
   .github/workflows/scorecard.yml  sha256 0cf17ddfdfc913e415a80f8c0c14f23e584fe375930d00a53b9787b8a6cd8566
   .gitignore  sha256 ef1ccfcc955004643e7245693d7354008f0ba91f74780ca9d68212a99b8827fc
-  CHANGELOG.md  sha256 935e22e24f9a9ec50e6acd971ab079256c14f185a0ba26ebfda5cd69c386547d
+  CHANGELOG.md  sha256 d7ead999de65c5ecae270e3a38d36631a5cab6436291430cceedac5305ecf6a1
   CLA.md  sha256 e3c71aa14f1afa369eb41d86db6ad16475cb76e89c45497896a91557173e310f
   CODE_OF_CONDUCT.md  sha256 ef45f8b74bed9f725eba033667af8893b1c2c352d910ef3efc2478874eb5ba29
-  CONTRIBUTING.md  sha256 bde2f3c5ba92ec36494f104f34e8145e67e72e7f98dcdccf37086bf3ef2d2fc4
+  CONTRIBUTING.md  sha256 3d1079f04067067aa404211ca1b832c359cc9b53c2af66d2fbea43021f2c8329
   Containerfile  sha256 82e69d0a5aeec845c128101a35836d4df78579a606b31f3feed9a30d56b13ae2
   GOVERNANCE.md  sha256 044c01971815d1e8c5298e188826b6d402d9d63938781a3ab9c142ade434d4fb
   LICENSE  sha256 57fb42fbcd0b037ce528ed8f72f1ec095d67bc6825ecf1448ff39be1fe68a4b4
@@ -32,9 +33,9 @@ files:
   LICENSES/MIT.txt  sha256 b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5
   MAINTAINERS.md  sha256 6705a31dceb074478400989a2e94d8b8a5bea7050a73783c8460e397f972ca0f
   NOTICE  sha256 6e6a422362f953e3bcb77b258746afba662cb29df799ccc7deba4c0a89c67317
-  README.md  sha256 2fdb0f190169a63f20c3e59019bec4c9791d76a749597e5bd3578a29d1440f50
+  README.md  sha256 ce3f4741a42128ca87e4fe91c83525ccc657cc9b0146512a9ae7800d84b5ae78
   REUSE.toml  sha256 519c75d50035eb67653d06556a178e8014f6a7d2f346bbbecae3e95c146dc1b3
-  ROADMAP.md  sha256 f5d8f3d519dca44587d628a6738378e9e440021cf0b0dbc5ae0d59031e3e6df0
+  ROADMAP.md  sha256 c7f75f367d45c4b708b28ae7ab79dca90edc26b376c47c9f6f4897ac73622db6
   SECURITY.md  sha256 7037b2de4f19026dec298344ff9956c8088884aea1a64cffb3de8834cab71700
   SUPPORT.md  sha256 22ff2b9f27d4b86aae872c1ad172c4d622d1652ce361d57e3e674424f462bba5
   TRADEMARK.md  sha256 b2553b3c96f2f807baf504fe711edb5f5beb19d936c010d90fd8b4aa6eb77c70
@@ -88,6 +89,33 @@ files:
   cmd/keyclerk-custodian/tpm_test.go  sha256 8885fd32aa96601d217ff9d2f0d2ba07a8dd3f7454ec8eda6c07e1b29b3fbc8c
   cmd/keyclerk-custodian/vectors_test.go  sha256 e5a25b4cf3c8308db01e67c4c156ed9b46c69c94ead40e51c4e29ae1898ee7f6
   cmd/keyclerk-custodian/witness.go  sha256 cfc3ef35e3e52ed0e98c0c257fb657e2f911066ba40acd9300466829ed492617
+  cmd/keyclerk-lobby/Containerfile  sha256 415a920315e4481de7b31b6fe3ad0d3897bfa0eaf4db27161ba82ca8a40c3cb9
+  cmd/keyclerk-lobby/follow_test.go  sha256 50449a48eb4c5860e694986a59c7831184615cb7ed5fe08ec5e90bdd54ef961c
+  cmd/keyclerk-lobby/go.mod  sha256 fbc0818d92d35a3e13155dcb8641f1043074e61f359c682c59a0f48faecff143
+  cmd/keyclerk-lobby/i18n.go  sha256 f8100394f91ef1d519fabd8785c497158dd6bfea3bde4eda1bdd565372c20f21
+  cmd/keyclerk-lobby/kinds_test.go  sha256 6f60d23e15949992e6d5c8d9bbfc8da7a24492591b8ff95d2ab69b27f98c9724
+  cmd/keyclerk-lobby/lobby.go  sha256 04c82e45b64d9888a0172e761c43de6d54160d3ec411262da0dee374da090378
+  cmd/keyclerk-lobby/lobby_test.go  sha256 e9eb96c2a83dc1fb138370410b9993bd526baad5d2da288ead827aa032afeb7d
+  cmd/keyclerk-lobby/mail.go  sha256 345a80cff67cbcdd74f51cec04f0799c96f99550566ee1bf558b9abbc1fb72c3
+  cmd/keyclerk-lobby/main.go  sha256 b3c3adee6780d0f1152470e48f6a23a3a8b9d2105085b962f6ff8ef60be272ba
+  cmd/keyclerk-lobby/manifest.go  sha256 53adcc713b98dfa22f030734906b077c255286182aa8978dbc303b545eafd8d9
+  cmd/keyclerk-lobby/manifest_test.go  sha256 a93c372176285fddda51e40a702a799005ef34ca08e12faf62591f92a85fca18
+  cmd/keyclerk-lobby/metrics.go  sha256 efa519b033061424e2887d57b0765fcff507c92ad1e41af4875eb99574d987f8
+  cmd/keyclerk-lobby/pages.go  sha256 6b418600f5259ddb8d391eeaf3a7322aff909f5b2283ec3fc5298ff49786065a
+  cmd/keyclerk-lobby/pow.go  sha256 2a143afc50e42df1c67da314f6a54fc4d54ec11269cc2093e3831beb682423ba
+  cmd/keyclerk-lobby/proxyproto.go  sha256 54da6329b1c804ecc2df3e07e3c7df1b33413f843c4cbc822951a6c3a196def6
+  cmd/keyclerk-lobby/refusal.go  sha256 88b1616c08f6fbbdc5f3f0ce32c58451467c011382591d8da90ab7413156b960
+  cmd/keyclerk-lobby/requests.go  sha256 c8a951695dbafec86e9a3c520c951c34016b75c0c688f93e0b2c95a958adf519
+  cmd/keyclerk-lobby/slice4_test.go  sha256 c5b892f22fb987215d305c17326c670ad2b955d378ddc1437f79da291a503486
+  cmd/keyclerk-lobby/slice5_test.go  sha256 f2042b673a285c449de1ad4f15445307e46fe3fb2d3fb94a25ebf6a9959ec803
+  cmd/keyclerk-lobby/slice6_test.go  sha256 be2c419c6740ca422e6b633715858467529080a267895b6b5b4d666ae317e57a
+  cmd/keyclerk-lobby/static.go  sha256 dc4c30d7e0dcf55a85dec3a883b1b069e6ec8229da3a4073aa65215c5034b141
+  cmd/keyclerk-lobby/store.go  sha256 1e168ec663680e26efdd6881fcf97ee3529a377d55536197ad2a1b95f2c842ca
+  cmd/keyclerk-lobby/theme.go  sha256 bbadc49014d87e25bc8aa0e872aa9a669ba0d7901e7e57dadcce0a01272bc1f7
+  cmd/keyclerk-lobby/theme_default.go  sha256 6c71e6e2c41b9ed97aebb484d51791fa27379065d26952f20c12c0baf7b282d7
+  cmd/keyclerk-lobby/theme_test.go  sha256 ab999eac48ae61f204776cf38b6b9183abd8317de37289647e1a302da642c248
+  cmd/keyclerk-lobby/ui_test.go  sha256 0c466ba3b992a6f0584e6b83811712215b93ba853e8e183457efc7a7ae86f365
+  cmd/keyclerk-lobby/web.go  sha256 e2132de1655f4f5bf9b452e98cc907f3eb895bcf14adb095d21cfc0c6891c1d3
   constraints.txt  sha256 c774a4bed7858046ea346b95606262d3b4aeccd7136df98f309580b4f8c0b8a5
   docs/decisions/0001-configuration-as-code.md  sha256 c884d5bf3a9b434ac0176fc6662aaaaf98484902ba606bad4e9b367887cf1193
   docs/decisions/0002-core-and-plugins.md  sha256 a1469c77d3b13005934feff0cb919804ae11505f63a965009c4c97550c43506d
@@ -98,8 +126,8 @@ files:
   docs/decisions/0007-what-the-broker-offers.md  sha256 4dd2804c0b4b817954863dc2b7a321bb295a7476b86a4a2e8415cf026cde9c45
   docs/decisions/0008-second-key-standing.md  sha256 7467dcd48593e01a1b950857c8fd2fb4666ddb4e29266c2eec5254eecc7c875c
   docs/decisions/0009-visits-evidence-and-observability.md  sha256 45360f1f491fc9a98b4889a312fb691d4c2b65d76132f302777761d190da695f
-  docs/decisions/0010-person-first-visits-and-access-in-hours.md  sha256 546d27e87b4fb1723575b8cccf4bda1f15603decfb79d0305ef2bc18318151c9
-  docs/decisions/0011-personas-workloads-and-agents.md  sha256 d542503a8c30817dbcbdab8667e64f9ded5daca8a8313a44888cc84b7cf1e1f5
+  docs/decisions/0010-person-first-visits-and-access-in-hours.md  sha256 ed38d05425c450db1f0d36963d036b9d299f96b4ecec3a4cc86b25b858c7e5c8
+  docs/decisions/0011-personas-workloads-and-agents.md  sha256 53de37064356c944d1ccee0db57747e734c8b567442d4e8c6791c8f3b6597e34
   docs/decisions/0011a-admin-personas-by-plane.md  sha256 a7eec7f1717ec5e9bd4520d9bd80721f9eb99188d679cbb25dc20bc8c2c6c31c
   docs/decisions/0012-persona-history.md  sha256 fa8a7b0e26e5d46ab37b500b08946d4d25f1c800c472a246d5218ec9a34ef6e8
   docs/decisions/0013-topologies.md  sha256 533e6bfd3bae0cd5e4577125ee2800c778bf26ee8b9dd5faaec923c36370c507
@@ -121,18 +149,23 @@ files:
   docs/decisions/0029-backup-hardening-proxies-and-early-lease-ends.md  sha256 4c792002bc01f2e89d3685c42b09355cf484e2a03e7b33cde4236aa2b4f485a5
   docs/decisions/0030-key-rotation-reviews-ha-any-bastion-and-a-parent-iga.md  sha256 7dac64358f3387e57045962f125e16c7e090c79bbf6e2a0605926b47033a5d7a
   docs/decisions/0031-high-availability-for-edges-and-the-core-signer.md  sha256 b2f414a1c20fc97a326a40163ba44d0845bab404387c49c230bbe5f0ad5222ec
-  docs/decisions/0032-people-engagements-personae-and-claims.md  sha256 c3c1aaaffd5ddbcde38becf9c7632b05eda46d51604e689ea2d9d1ac1961f41e
+  docs/decisions/0032-people-engagements-personae-and-claims.md  sha256 b451083d9b3b845571935d6478e85ee714bef96037205938a0ace948312fd5ba
   docs/decisions/0033-a-key-custodian-under-the-checking-signer.md  sha256 b5cdc30786870dda5b991b8ba7126e215f1582f3efcb22874a9a7e1b4dff6ddf
   docs/decisions/0034-receiving-eudi-wallet-credentials.md  sha256 e39431b65569d868b36416aabd28f4ef555c33f3a0f99ffef794990c2bd6499b
-  docs/decisions/README.md  sha256 4383fb6eaaf7184aecad36916037acb7944e93d5604ff1e54d2169e1f9679e4d
+  docs/decisions/0035-external-user-lifecycle-invariants-and-gaps.md  sha256 12589b3cc79532af3eee922f92ba0d437d723ca4607760aa7576e4d30d6abc58
+  docs/decisions/0036-one-lobby-for-many-homes.md  sha256 891916b56ccb829a0a761a2f5a29314065d29f9f88882f1f568b4d2b73c3c9e5
+  docs/decisions/0037-private-individuals-transport-belongings-and-relations.md  sha256 356a872c0d866120da72ce510efa58ef517033b4d3258e068459a9ba8e3eb82d
+  docs/decisions/0038-people-engagements-and-the-lease-state-machine.md  sha256 0782bb5e0fab3878d35e00ffdc172d524f9180f38a22a27f4b45b561f0fa2b41
+  docs/decisions/README.md  sha256 77ae366b1e1288a39716ccc222d332fe3239eaec59305c70ce5f506b4984f249
   docs/deployer-contract.md  sha256 fe8e03cdf8fd0cdb9ad9bbc7c0c1c3166a791410c6aa0889691519e9f0f628c8
   docs/estate/estate-dark.svg  sha256 3827b63a9048614180c1ea37006147e43e64b01fdaa70c48058bfab91bbc220b
   docs/estate/estate-light.svg  sha256 d1332d25ca2ba81baed0eb039babe14817ec96cfaa0bcee41894693659da794e
   docs/examples/wallet-registry.yaml  sha256 fd15ca9ac56492b9004f598f4c76372d1fec9d8ea080a97fac749eda7e1992c3
   docs/install.md  sha256 d6a8a87aaa8472f076f7bfaf45963e4fea66143e429260d584c685775010e1c1
   docs/keyclerk-edge-interface.md  sha256 9c9f7349f844ea1b9cecc57cd26362c5564ffe06d39d43ecc807f12aee0671b4
+  docs/lobby.md  sha256 d7b70a5a0b589eb0f2cb2b642b46d31d2ff611a54e6c909fe5915ed6163de538
   docs/migrate-to-change-log.md  sha256 3f39a66c3bb6b6eed75100a1f179f6eb6d806eacacacca198c7ce4203bb5aad4
-  docs/references.md  sha256 4366ccb1d64e7a7b0b9d4d2cb3b6b25e00e54630cba38264c7601747968d3719
+  docs/references.md  sha256 60bc9aee1fd5ee621bf9e96816c4d4313a1584a83c85c89f14b3526ab9474f2a
   docs/specs/ClaimLease-AnchorRawWall.cfg  sha256 4f41676e8c1f9be92bf5f2d025bb841956c88bd25b2543c52c52b60ae98fe3e0
   docs/specs/ClaimLease-BothClocks.cfg  sha256 bdf3b5a60e2180a4c7a54cf5700a5ca80ec5ea191a4299ed0b7e15fce0b68997
   docs/specs/ClaimLease-BrokenTime.cfg  sha256 55c17a767c6d6fe7eacfa2394c403e1ba212cf0fae662d52044ec2550371d364
@@ -146,7 +179,7 @@ files:
   docs/specs/ClaimLease-RestoreForgets.cfg  sha256 1de2fa68ec766203c08524558f10e984b3f5f9ce867253c1f74519e704072a61
   docs/specs/ClaimLease.cfg  sha256 9123d598a6d91bee2f032065b3bdc5564fca241594ab85081d73ed1acc1eaefe
   docs/specs/ClaimLease.tla  sha256 f555c3faa08f3114c49d9e216dbe6f52a76844b55d6a9c1bcc6c3a5a2257510a
-  docs/specs/People.als  sha256 6f28603498e44214be3da6775954ce0e3c120cc4cabb6c660469c2a78f4eb9b0
+  docs/specs/People.als  sha256 cc2acfaeb81d54c69d8ed20ea430d42b6c777f5a38ff880db49ec2ddf1e0252b
   docs/specs/SignerFailover-ActOnUncommitted.cfg  sha256 9fdeaa39efb2f3df22d08310394c5dac259e61244780cfc1fdc0b0d7eb349d35
   docs/specs/SignerFailover-FollowBelowOwn.cfg  sha256 954c75697e4257ae8f8dda035510781d640b5b819ebc9219d85d6a2984d6f9a7
   docs/specs/SignerFailover-NoBodies.cfg  sha256 29030e85a829edd81322e119467f3b6fa4a057743e4ec8a2d94d0e8693012f05
@@ -157,23 +190,32 @@ files:
   docs/specs/SignerFailover-WitnessRollback.cfg  sha256 fbbe116b28162b5291a7326273fc01f0997719eed18702cd752ab4f3994eac45
   docs/specs/SignerFailover.cfg  sha256 c729df4845864363259903d8fd3b9875a6ae8ac1bb47739c3d3def2503053042
   docs/specs/SignerFailover.tla  sha256 3b92efc01236ccaffd9f1cbdf83efa62060a0322635e45dcb01e8c2a99b474f8
+  docs/specs/lobby-homes-a3-1.svg  sha256 7e9a21048c4ffd0e180a41cf3e203ae0e4a4e2571d296f4d4df1c85b07f31f2b
+  docs/specs/lobby-homes-a3-2.svg  sha256 ad8f6bcb18062794c892be02d86cb16aab2e90e49f958b89b1566cdfd5cd7878
+  docs/specs/lobby-homes-a3-3.svg  sha256 74c62accf92f2117bd935b12ab5b45384b99e832d6867dc9425f4f003ea2506e
+  docs/specs/lobby-homes.yaml  sha256 d12feeca3a33d87e9fa0c92d0efac1c4e188b753d4712857e7977f4f23374e44
   docs/templates/specification.md  sha256 8e6c15c9654190e417c165270b44b6f1437416f3f27ce71fa805070329166275
   docs/testing/concurrency-and-state-machines.md  sha256 9fceb319dc0a03056523d9edaefddadb4353315ae347c8fc5576dab6384acba1
   docs/testing/realistic-load.md  sha256 a7f4a1866c5c8a355fb39c84a4c9941df748221b82d5fa22f89fc328cfb60df5
-  docs/threat-model.md  sha256 e4af7c24538df36d23c2052ffa1a8451d66c75bc18c2506f4aef905deeb6e782
+  docs/threat-model.md  sha256 cfeef18c100b47ec03be59624bed07909657d7e0886c7737ec0765c44a9c4412
   docs/use-cases/data-owner-and-system-owner.md  sha256 c1159ecaf8de8e6caf95a64ab6d2e1d69488af81b958738116ba4d0c401075d7
   docs/ux/desk-upgrade.md  sha256 ed4586ae67a0e63531700faa79bf21f7800de912840612a2dfa0f3dae3d21fb8
   docs/ux/persona-history.md  sha256 191c456333ad0384b47ff5f8f79e9f76b6fa942f933e93957311bbd001e5a4fe
   docs/what-sets-keyclerk-apart.md  sha256 2678b7ddec692729004b404c822b18083afcb2491bdf66f92e1bcb3c2fe8d8db
-  hooks/pre-push  sha256 163764eb7cfdd1efca7d929845730313ce700c4256935cab83e5b5454fddf0a7
-  keyclerk/__init__.py  sha256 102798e530e6a94e06e243cd6bb13422247b17bd9ebc90f1fb23651d10e8b6de
+  go/kccanon/canon.go  sha256 375b26b88f5b53abfe5c1878fe317adcf1b2548a57510d67df6b39d6ed2b9a07
+  go/kccanon/conformance_test.go  sha256 832f857bb06731c13dfa417f42898c7ba30dd4dc187247427e92be9e10e3969a
+  go/kccanon/go.mod  sha256 f247c4c8a8cac24d59093515884af3ecc873502b1ddd1fd20e2634c3ff3e06ec
+  go/kccanon/relay.go  sha256 d30c9e8820b1f6863f4e54d0f09b5f10d82d5b6ed73af0c5db67c9597979ebc7
+  go/kccanon/seal.go  sha256 2a798e284185d7211249c37f54e611a57caf194090b1684f5baccb5ade623741
+  hooks/pre-push  sha256 105f371ddf8e7f8d4be842efca0592d01cc6483f230415e5731aa850dd5382d7
+  keyclerk/__init__.py  sha256 40a0ae2a466c60e115c6dde69822c3597df91ded5bfde01e7070d29e849a5a0e
   keyclerk/access_paths.py  sha256 fc696e9c1070d8472a1dee680c2da92972fa6f6c75928c4bd0405fb623585e1c
-  keyclerk/access_state.py  sha256 6bfb9381c4b2e036d7ee1ee7958c288ba11bfc19c0d3451435e4063db5674fa3
+  keyclerk/access_state.py  sha256 90ed60695858974cf53690759afe38e33c22310388b44874cbcb9201dde36b7f
   keyclerk/age.py  sha256 b49b54841e8446395ef64c04549b298e38d59b6d8ad28e219e8a7679c7944746
   keyclerk/anchors.py  sha256 fbed8dbbb465bf3dbfdb73a3256bdf67c6ac29573c18860f111e95eb29ca51a9
-  keyclerk/api.py  sha256 0c04505385d0bed53140e7bb81a0c2b68e42ebc3e170b2a9476f1210d363ad0f
+  keyclerk/api.py  sha256 35a885049954e046afd5c9012e0dedf74dde35797861c8b330346859701f4408
   keyclerk/apply_engine.py  sha256 420e30d245d582f48b736a1f6aa91e22a8df7cedaa6b40b4998ce604489e919a
-  keyclerk/approvals.py  sha256 6ccbc002bf0a68930bf2cf2121e94da8337690238f0958816b2a0f12efae9627
+  keyclerk/approvals.py  sha256 aee73f082728fde5823fa9bbe2650f11b5ff5768ca0ef82ccd6a393d788378d0
   keyclerk/attest.py  sha256 b06d9c3bbdb0ae13879863d0f736a93b5551672434835ca24115e24f0e0603b3
   keyclerk/backup.py  sha256 0e6417e8e48a64c31002eaadabbf1dafa3ae716f569c6aa240beb73400203d6b
   keyclerk/clock.py  sha256 e56f9e97e45d575152790cf9d5532fadae5f81cae75e0685c551ae5c5baa9c08
@@ -181,14 +223,14 @@ files:
   keyclerk/config.py  sha256 66b61e42e19863bfe0114f53792151d96e0a70ab0ff8adac58c7d49a388dae30
   keyclerk/connectors/__init__.py  sha256 95705511ccc1bacf58c083145576d997912c4afe7b04f5f0cc892a212c6268dd
   keyclerk/connectors/contract.py  sha256 fe45465fb072d3a6b62a6a4da28d047e2587648ab98fd92f494c0248008299aa
-  keyclerk/connectors/keycloak.py  sha256 0f04ae3cbabb6fbde44c4b85eab20c2a089bed3959c0ea30c8dfcb2c6811f36c
+  keyclerk/connectors/keycloak.py  sha256 c0bb59428f2bebb510099684bacc4300444874453957d7564a0778d15dc9e1e4
   keyclerk/connectors/physical.py  sha256 1c7ffa07e44f3a3a3c486a3bf3fc11b710034e67d67367601140e11b516862fa
   keyclerk/connectors/sources.py  sha256 d2768933146518b2fe5b153544a7cae43c2e7383458990046056ef1bfbfc8e86
   keyclerk/console.py  sha256 e6712dd6d72b44b1bdb57080943eea12f6ff4a5a82fae9ecb4191b0ffe0b316a
   keyclerk/contract.py  sha256 4b9d2f8d6ba9e73b202460bd96ea9211fc5523ae8b868eaaef699dd8d2d04204
   keyclerk/custodian.py  sha256 b2523ab2cc9a0abc16a16befc985422d4fbb9ce551d6a02d18b74c7101fe58ce
-  keyclerk/delegation.py  sha256 18e0d3890f6c3cd4ad3131d6667e9a16c670a5058b19252972c8f8b25265c2f6
-  keyclerk/desk.py  sha256 fb6a700f4794a4415f121b5e6e6e4de868d2023bcb8d0053b40e2b60adcd4daf
+  keyclerk/delegation.py  sha256 2a4e1d4650b4576760a62d7434bbf569a3f9928327aaba0bd08fbffa9a26d52b
+  keyclerk/desk.py  sha256 9f89fc0ac8319923d83717a1e627c423f0280be4839aa52291d99177f3efb65b
   keyclerk/dpop.py  sha256 badaffb54c4cf07fd55c8bca6c0597fdf87b3c90b512d7cdd9510633564baa32
   keyclerk/edge.py  sha256 c79584a5836a3663d153fb420c0161477074f4da910cbb89d37a311bc0fd63d7
   keyclerk/edge_cli.py  sha256 f3e88a29b23c9ebd8d3490c736bd3815a8167476271c55c0cf8485b5cd8818c7
@@ -196,24 +238,30 @@ files:
   keyclerk/edge_grants.py  sha256 72f00264002f45dd34ff7175d7f650d2d0a47c210c780ee671e96432787b209d
   keyclerk/edge_records.py  sha256 8a070a38b902cf014311ed8a23d9bbeb5f57c92ec37b949546aee491e6fbcc6e
   keyclerk/edge_relay.py  sha256 f732ccd7ff7505fde4215ee2f8c3821d1c9aa9720fdd12738b0236e701e4e08d
-  keyclerk/edge_sealer.py  sha256 a6ef3e5d9031c2c24b257baaac8e2f529f8a4ff70849449064e56e4e42f6ce9a
+  keyclerk/edge_sealer.py  sha256 53ffac3d5ff65f5e642e7b2deb6a108b9703929675124d5076b2b0fdb949ae75
   keyclerk/edge_store.py  sha256 e8d0a8efd33a58e7b467ff8d7f455f651c1e53c188927036fc4b848f1246a554
+  keyclerk/engagements.py  sha256 d1676651d73149d1559a87de9125d9deaa4b357b140ee419ff6b0aafd3342daa
   keyclerk/events.py  sha256 024639aca5a49a17277865b659e1474c22cefa3add0d843244a8774a165f2a09
   keyclerk/fullcheck.py  sha256 df7f4416e13cb6972c6c3462ec6397132c0a6f9bb41b4f4561abf57a15562de6
   keyclerk/grants.py  sha256 4301c20d5411d5149264e225c2326b7f7d2e686e93885e0e1d211085c1f3857e
   keyclerk/graph.py  sha256 cef0a3dd838178ca50f49af54180e8ebe82a8089ca5f6898eca73fb9abee92a6
   keyclerk/guard.py  sha256 66bcae244a27424600d120b1adb658b229c0bab2a7eb2afe988259e59f44f0da
   keyclerk/ha.py  sha256 060b16fb2ab8bf4a7d204c232134440e9286f3f465a9c90b59a7cf4b57093e65
-  keyclerk/health.py  sha256 be994542676941b732053abc40669eaf13e12b44a10e2b31d49c5b1ddd041026
+  keyclerk/health.py  sha256 e04e5773d3136f1a7316976492e20da01b5193c80457fb067827234938a8f6ec
   keyclerk/httpserve.py  sha256 b1c6d94025f499ced6f5b77cfd5f931b130910c9294a73700a4b04fff8ffc2cd
   keyclerk/identity_map.py  sha256 2cd53d9cc72c2340260eafc800aa48617a02a3c1629a4da7c000cb5c298f9343
   keyclerk/init.py  sha256 fcdfa596dfebe3b598f6d06a1157b0c858a88c9fd30b8fc820182b200a59a976
   keyclerk/keys.py  sha256 e255bc8d4a3823a5e241c913569ab7f8387b74898121584be3f4736ca7b7a0b9
   keyclerk/leases.py  sha256 3a9b4204ba225a0e793aa3ae5eaae7dd6ecbfbca957349dc444a35d589db6cf2
+  keyclerk/lifecycle.py  sha256 efbfe76e9c96fcb3b9e55d04a42306cc4ddf099226fadf1aaa3c348be12506fc
+  keyclerk/lobby/__init__.py  sha256 5f375f8d170ca8412cf62267a1f136408e7d395c18cf12790edfbea0af9417a9
+  keyclerk/lobby/home.py  sha256 d0c50d4a577dacc161c780a43608ba8b41a9013214bb86666f52c92c7c093c05
+  keyclerk/lobby/intake.py  sha256 5cc2b557c75f46acba10623bf4e26c487463bf0cae5925d15b3dcf8c4ce171ba
   keyclerk/log_conformance.py  sha256 c9bf7c8fbecf44784a2e5a3b51af14f4eb51fd8dfa04ab6f606980a451acd645
   keyclerk/lote.py  sha256 3ac9cef03e71d3acad69b1c5e7e365cf59d1b205419bdede1143be445061f3a0
-  keyclerk/metrics.py  sha256 23febf0397f169597771c5d3dc26a2364dcb51290500397063c227693d50fa17
-  keyclerk/oidc.py  sha256 35611220ea7ca80897d3f57c03b1e50e8dfd08b7e58c790deaa841a07c654a93
+  keyclerk/metrics.py  sha256 705d55f74e2cbe788d050c21c34d2749005d01dd81190180390e5119916800e5
+  keyclerk/notes.py  sha256 33b2d221de63ab3023b355171bdc558e2f99e5a0a6c2556e0c791d169cd11261
+  keyclerk/oidc.py  sha256 5064bd278c42fc1931ddfd198bd94cc8c1299b3636a45fa94565576e5474f969
   keyclerk/piam/__init__.py  sha256 c8179abc4c2c25b26ebc42c980e0d568685a846f5f903bc30c7aebb7efc19612
   keyclerk/piam/core.py  sha256 6b0050f01f8cc3f967ae27e00784b67adb64a00530a3a04bd5fccbb8670ed243
   keyclerk/piam/osdp_controller.py  sha256 2860cdb7ed0a7b74e85d9152698b4eef693ca407995be375aca85ed74016ab49
@@ -223,61 +271,55 @@ files:
   keyclerk/policy/access.rego  sha256 7903d3d73d4b8345307995690835a0cf376da108ca25660def0e8009efe32306
   keyclerk/policy/access_test.rego  sha256 cce5d77699d1fb65f713da4876a9f73101e2fae6b442d8a12679e3618a279f63
   keyclerk/policy/ceiling.rego  sha256 8b802cc256e1824a489a9fe6ba6086fe02ceff5b8bb1da9ff011d85dd718694f
-  keyclerk/policy/ceiling.wasm  sha256 b58e4159fb87bfcff839d7734cc03bdbf3d564f8e3b1c8a59f58d00c6afc9b10
   keyclerk/policy/ceiling.wasm.build  sha256 761669ce899123d566e139198147958c0664b486b20256c6fbcdeb37ba4d793e
   keyclerk/policy/delegation.rego  sha256 6c6099f7636c4df68173bf9ee1fa9db673cfb1f416c723da0836abdb14e4635a
   keyclerk/policy/delegation_test.rego  sha256 83ceb21bfc405d2b5f69370d7b4b3520e89dbf07c64ddcd4fca5af7df7cc8403
   keyclerk/policy/edge.rego  sha256 eb36919c6fea0726e286db389ba928abffde47b977a649375de962df6064132f
-  keyclerk/policy/edge.wasm  sha256 415e5980546c8794506b196b9601686906f051a51fd62b4a7c2d847c13a555a5
-  keyclerk/policy/edge.wasm.build  sha256 01c57d672482d2df038134a3e73e3382373dc063c971e78ca2b526719228808e
+  keyclerk/policy/edge.wasm.build  sha256 69e3fa5299776f898163df154ddf9b3bc8d5a74e87513e26d01ed7aa60c3227c
   keyclerk/policy/edge_test.rego  sha256 a23735a1f359471edd12960ba3825233431c2ff37fb6df94e76735b03de07368
   keyclerk/policy/fallback.rego  sha256 b4e49a37582050786ed0d5b0aa2b776b3bdee870a04f2bc80c86e7589089cf74
   keyclerk/policy/fallback_test.rego  sha256 9d202379bcf1f7194b47a0ce6039a6c38df0d0401eb89f3f040a76582cf0f2a7
-  keyclerk/policy/identity.rego  sha256 70c9997881dfa77db0904b3f418f90239e1af889f2f22458607f6388993c86ff
-  keyclerk/policy/identity.wasm  sha256 d97b724232c291a1b77b80ce657e1f0cee0bc5238960793d9e20816b9044c6fc
-  keyclerk/policy/identity.wasm.build  sha256 789a7927c7707603edd29e8df9dbd6a55cb6040258c0f74dde52af5350db2582
-  keyclerk/policy/identity_test.rego  sha256 7ea72a8bed9656f37ff18f3077dafaf2338f0d85059156dde05432befe78ee98
-  keyclerk/policy/second_key.rego  sha256 2cad29154d5c842285e98818dc66c0ffd911f7037cf8d72f988ccebb90d0629e
-  keyclerk/policy/second_key.wasm  sha256 d070953ba3520c4712ed00d929f793c562cd9d36474e28c62a7b9842bb603388
-  keyclerk/policy/second_key.wasm.build  sha256 bd0d722caf46867b5ce8c527370db9b2cf96b664760122abbd12e1236fd64f2c
-  keyclerk/policy/second_key_test.rego  sha256 1814078115eb8d6640dc0ddc5d24d2138a4b7bd31d399372002f54a3272c3fee
+  keyclerk/policy/identity.rego  sha256 866ed57cceccb9e361232ab454c8ba2aa230e2284228c56b5db5936e462e5050
+  keyclerk/policy/identity.wasm.build  sha256 499d70971053d6f3752d9482466cf63cdf8cc60574f76c3dc938aba5bcf44c26
+  keyclerk/policy/identity_test.rego  sha256 51c23728d69f85949b39d6696f261e33631c99b383eb4bd471dabe3e867c3122
+  keyclerk/policy/second_key.rego  sha256 df842099105e0a2689c2ed1f1724ff3fda45444aada5d4d74625d8c332bcdd4d
+  keyclerk/policy/second_key.wasm.build  sha256 8bf3a057cb35447483467239f0b6dce34565a4f2576d66d18db34d9ce9ff5733
+  keyclerk/policy/second_key_test.rego  sha256 241084af9a23cb06b0290970a3dfc3dc33c1915f119e8cd7915684819bc41e08
   keyclerk/policy/tree.rego  sha256 546a124da3ff01996e6fb1ba18deaa12e25a03633674b2431f6b0bf685a8fb34
-  keyclerk/policy/tree.wasm  sha256 ff129ba5bbb83b0a831a46d93bbd14ef6e0e9e2f0dbba829c497bef7db2cf3b0
-  keyclerk/policy/tree.wasm.build  sha256 138d37b98b39b4b7df9fdecc4e6f6045aab3fd46b8405111f2c1e724e4434838
+  keyclerk/policy/tree.wasm.build  sha256 9be4c073e7c3ba29a6cff15b6a8e2c016a153cb5796ee5107f6ab07a0ed1cabb
   keyclerk/policy/tree_test.rego  sha256 dec26a1763e7d2883f5148b6e494ba6d477bf372598116c04d7adba328cbf729
   keyclerk/policy/view.rego  sha256 50ccbe2bb412ee21b9cf4af0393958c0b2062b1c8986a79143d9f4e7930820b2
-  keyclerk/policy/view.wasm  sha256 ca127b04ffa3897a47dbd7283361e5d185e99792bbda2f329121af60e75b1aee
-  keyclerk/policy/view.wasm.build  sha256 5cad23a38ba58bd09b381d8ff73f58f9769ad5a5001f5838725f354e9d2276f7
+  keyclerk/policy/view.wasm.build  sha256 443d0bd11ef2a659db3df2e9d26844554a85fe56093130383d10095e89a4aed5
   keyclerk/policy/view_test.rego  sha256 b90342ad6253aa113da83eb041afad254fd4d87d304a9e2ec8a47a4331884d5b
   keyclerk/policy/visits.rego  sha256 7067bee61ab4de86e00899717a20ea063b4a7f54a974ef58426d17d11a16df6f
-  keyclerk/policy/visits.wasm  sha256 ec666b87b56532fd32c5adae48b27492625b20f9661af5e935733f9f5884f3c7
-  keyclerk/policy/visits.wasm.build  sha256 3f95e19202aa66c5f0e0abc8d9ef4819274de5b0e6c8614499dbc217de72c00b
+  keyclerk/policy/visits.wasm.build  sha256 abaacad3bdb373262e48a8a507afb5af6f1f7b0e9e72a331943fcbd12855ca14
   keyclerk/policy/visits_test.rego  sha256 eee6433d80f9679f1875683891192bc02ddf65a7378491151aca27b06afba5cc
   keyclerk/policy_wasm.py  sha256 99339196b87e0bfb72e52714f62a3c446df55e3b66fa47bf0e4748d2d6947247
   keyclerk/pools.py  sha256 23be04e711fb2e650b2c68bd2fbb7dbc9130b6274dd9af38c1e405a9e6498187
   keyclerk/qr.py  sha256 ac54f620c56a7f4168ca929bf7e17056c47805519fddb32aa00996c28d128099
-  keyclerk/reconcile.py  sha256 8241116c68fa1f237ddb18614c75ae85a12a731ac479394c0b354da192fda873
-  keyclerk/records.py  sha256 87f635b3db04864796eafafaaf7933ea7ddcb02631e46241037f6faf3693f265
+  keyclerk/reconcile.py  sha256 88668a276eab8e52ba6c70ed1689544fee4a740d8ba5c7e9ec7847894b27c162
+  keyclerk/records.py  sha256 780cad63f1f7a9154b7f15d4e85316fb5e1606be8636000d093e252f9bba7019
   keyclerk/records_keys.py  sha256 dcc371319a63ba4c63ff41fc3b01670ccaf3b1c5acf1b39b48bda9c4b5c528e9
   keyclerk/relay.py  sha256 038c6a518ac45653ae077d255795fae1bc89d94508981b33b61f3aa4eea4450d
   keyclerk/remedies.py  sha256 5bad2c86dc904757cf7608e9660993b9e329608980de194db1fe7e9beda95620
   keyclerk/restore.py  sha256 6fd08ab658083d787d8bbfee2703402400238a30042fca2314fee05e2c6a0dc1
   keyclerk/risk_port.py  sha256 7a31a7965108650fc589db14e8ded135d39877dbd328736680ab32baf0f403ae
   keyclerk/schema/__init__.py  sha256 f2ad59264364a7359aa450b8f3f08959534ae8af5027d1bb6f341d7124e21ec9
-  keyclerk/schema/api.openapi.json  sha256 d5781bfbd20ea45ded5c309555056faf29945fa6b5ec859b85c8b3ebc76db20f
-  keyclerk/schema/config.schema.json  sha256 8541152931f90f038dea13676c919f7743ad3cabfc9d88b93320ae1ce493f6e4
-  keyclerk/schema/records.schema.json  sha256 daaac47a74c1a9e8e9b06efe18709f7f32384d06ab99ce154ba2a76ec26eed62
+  keyclerk/schema/api.openapi.json  sha256 f2e547f36a76b8bbea2284dea4a3efcc906ed44f5205e4ad170d54dd8ff6f62c
+  keyclerk/schema/config.schema.json  sha256 a606a1dfc612c9c43ec6187ac8536dc8551b3fc3fb807faedb35caa412b3971e
+  keyclerk/schema/records.schema.json  sha256 86024f41de90adf8ac186927d31c287b5e87cdf44dc3782cae5b4fa848e4ff5c
   keyclerk/schema/trust-input.schema.json  sha256 9c00589a7c1b1a2fe2c54539f532bcd95bf3489b7ac3a85f85f72d0c76b885e4
-  keyclerk/scope.py  sha256 2270657dd2504cd6fa652574efa347a7157c80f417d4944a0bcf78cef3b16aa2
+  keyclerk/scope.py  sha256 7a4f3e26eeff38eaf4953653b9880c392fc1d6d5551908fdc02f7112aa589c60
+  keyclerk/seats.py  sha256 75e3db7161d0024261703167d81f49126d3d60019a34caaa1320811ae6c72011
   keyclerk/siem.py  sha256 c691b3e33e37063f3165649df622a11b1b1fc41a699e96544015c21c021ad43a
-  keyclerk/signer.py  sha256 9825271dbd98934d0c8169439a41d911f000dad384d044869f099f0d5326bc60
+  keyclerk/signer.py  sha256 f1604c0689465f165bd31bf85b45fab7159c41735c91dea950edd960c2bc80c7
   keyclerk/situation.py  sha256 dd688b423561a4759e470cef2005ad26ee41c54d73d31dbbdda3d1b82e10d1fe
   keyclerk/soar.py  sha256 c34eae606a5de848a243a780e5155694d986011f74b2a46687f0cecfeaecefe5
-  keyclerk/store/__init__.py  sha256 965db0a4dfc2c94778ccdf0ac4361ff1a0ce0af74cd1ed8438a0471a7a13e091
+  keyclerk/store/__init__.py  sha256 6268067e468e1ff515aab5c51edebd8292d5df0b10d96375793881fcd507ecd8
   keyclerk/store/desk_store.py  sha256 81438ef332b78b374f3335c7543a3f14c2987586758402af5aea2b1d913839c4
   keyclerk/store/follow.py  sha256 06cc8d97291e08d03e7a9678c58852e41916eba2a41bd98d38d0be6ce64d9ee9
-  keyclerk/store/link.py  sha256 2a47cc9efc39b3e8c00da3ee9b09166a5e7dd5c8ec9c20527bf7ce36f923fc04
-  keyclerk/store/log_desk.py  sha256 17539a1022d7bdbc4ae79f8b4a28b493c0ce182525091a623305bcee2cd6fc86
+  keyclerk/store/link.py  sha256 fc0f6c181f8a96a43d442c029177eb4f975b8a749210d8e2506c59a37c5ef7fe
+  keyclerk/store/log_desk.py  sha256 8574ecce52fdb6b33e37312fb9d192348ef19e5729e4fa66284325688ef9a997
   keyclerk/store/log_reconcile.py  sha256 3f22dd708b7af64b57af9f42fe788ebaf47055a7376a491dbf9b399a28552322
   keyclerk/store/memory.py  sha256 efdc1f65b18616a0c1dd9e074a8501384d0c6ed170f0d66d7cff30243d8812e3
   keyclerk/store/merkle.py  sha256 28a2f8ca8e2e5df196df1f849d2ca603f0ed6a267a2d9b6cc7d1e221b3119f24
@@ -286,10 +328,10 @@ files:
   keyclerk/store/replay.py  sha256 c3d88a143b91bf547b65df357d04b4fd54ee490c0d390f3bd655758d043fe853
   keyclerk/store/snapshot.py  sha256 45ba9f1505b621d1388813a99d076813c65b5da055342f5942bf03fd9301d293
   keyclerk/store/sqlite.py  sha256 8842aed221b17f30285950a4aa0ec9489cc3cf4b0c010d2ac099fbf694e9b87d
-  keyclerk/store/working.py  sha256 fe832001839fb4153e13a705771642d2e40fade0beb66bf5a8e5add254dfc2a5
+  keyclerk/store/working.py  sha256 ebdd835d8ea65110f439d1b2f6f658375e271a5af822cf1485cbf545fde9091f
   keyclerk/trustees.py  sha256 3972b24e67148f78b24007bb1e4c2932ce5e68e0d3477b83bef5aec097c6320f
-  keyclerk/ui/app.css  sha256 17a2ae5f67306bf2c2e8a8384f83e4cf015dc52cd06b48c92b247ba842ac0fe0
-  keyclerk/ui/app.js  sha256 49cd28771e61afb9517f4f6b076639f4e2ae2e3c0cd5db96411d95d91c375f84
+  keyclerk/ui/app.css  sha256 c44102863fc58534e6619b2b0fbca0389515ef1a68cce882a8fb9a54b61d0c72
+  keyclerk/ui/app.js  sha256 a056e99e09b2be21d4f1e59923b2f27845f8341be3a3c68f930ce547f9e550d0
   keyclerk/ui/apple-touch-icon.png  sha256 659f9ec512629b0035f3af01f9ed6c424d722355f09089e89fe4bb041b65778a
   keyclerk/ui/favicon.ico  sha256 1fc69b12063f87167203b70258a52f313cebcce7404d1c3e8015f3b1047f7349
   keyclerk/ui/favicon.svg  sha256 f2a0cfa0f65c3427333a323b9e4362cc63f03caf08ee44bb0db4e3c8e9141f83
@@ -303,7 +345,7 @@ files:
   keyclerk/visits.py  sha256 7d99afdc0fef10737c916b9b0a25263626aa00d85b5b5a927447d1aab706b42e
   keyclerk/wallet_registry.py  sha256 e12be1e9bab87329faa69d2623aa63691ef0e129600acb11dc9ae5a2388e0339
   keyclerk/witness.py  sha256 7a3618d79acd286c2e0be1c38beb42fd42d7e845c77c5dc23f4bf74536ca359c
-  pyproject.toml  sha256 a4ff021eda900ef0593e532f621716c47431c754f24bb5e63601527a3689af9c
+  pyproject.toml  sha256 088306ed1fc753c3342caef004b2a58b62775ab1557ab92d4441c1ca28cf405f
   requirements-build.txt  sha256 21b314b7ac10696eb838eb7d5a4c105f5f12c9dacbc9c770880dc49cbb2ec8d1
   requirements-ci.txt  sha256 d60b207cdee89c63239112987f89248e191aca130c151233bd8fd3758e289fea
   requirements-sbom.in  sha256 0e394d88940231c7c11bff68d4d1ee26a904ab38afa5f9c86c2d59f627612dd3
@@ -313,6 +355,7 @@ files:
   tests/conformance/c2sp-go.json  sha256 ca0a2cb5f5cd03d6fb2a4fdd7981adedd2b36074a450f48a519e5664cf0fd234
   tests/conformance/custodian.json  sha256 a0e42ddb3a95911fe398c00cec70504ae4d188d09e2925ef2f0fb358eaf19e1c
   tests/conformance/edge.json  sha256 1c25a1ece2487aa8bddc9bcdabee2985b3f602708b55725ff2a3ee5fbedeb59e
+  tests/conformance/lobby-crypto.json  sha256 543109cc604870769b3f4ec5e8556f1aa91568556224189d15e3b930067790a2
   tests/conformance/log.json  sha256 8b10b5abc8f9b8a8dd63e8b84e911e86ee7134f994cb2fe5e0cbb5ca6a6db8c8
   tests/conftest.py  sha256 bf0b5aeb27df51620a4153d6a881ab648dfe6b03874270d220e2a47ff66e12d8
   tests/fixtures/access-paths.yaml  sha256 50e66e58772535ca4ac3e7c74b8deeb9c0583c02934b96b70d2b592de646202b
@@ -352,13 +395,14 @@ files:
   tests/fixtures/tpm/setup.log  sha256 7bbae3693344ac19ab227546a0ed37948247f9a32db64ccde59ae323f7f2785b
   tests/fixtures/tpm/swtpm-localca-rootca-cert.pem  sha256 d0585a541f93911e7209959019555c0790d1bd7fdf0f276bb8c91cb457f9f54f
   tests/test_access_paths.py  sha256 1738a2edbafbd32a5271f237d84053d69f8b0e35c8eec33e464f52851fe784da
-  tests/test_access_state.py  sha256 c47a9bd5c12961fa0a550b78ee8c8421982df9e452dd8104361adf9923e95507
+  tests/test_access_state.py  sha256 8ffc08a800c947f248f186c6c4cd0eca744439d46c25511b3b6fa7e3c279771b
   tests/test_acr.py  sha256 6cd5af032fd939c69abfa94fc05d4cc37005cb45c7543742b41aa5d0aafbb9b9
   tests/test_age.py  sha256 1673c103a7ec222fdb6c6ff7a401c3452b71b19eee420dc99be10c3ea61dad85
   tests/test_anchor_key_domains.py  sha256 e4c37d483820de26faa9ae9fdc88a620f0d5ed5f9b1db4ffc83da2924fb813ba
-  tests/test_anchor_paths.py  sha256 56477c9234cdcaafec88ecd64a4fe52e61f7dab7b15b6950f8f5d4ea539836cc
+  tests/test_anchor_paths.py  sha256 9216e69aeb9a383bb3ace061a1680731c1b06157c8a9438c2df36dfda8f5bce3
   tests/test_anchors.py  sha256 c3e5fe25a03036dcfad49c90b5ca0fd62617d3d96c12837086454d33fd950a00
   tests/test_api.py  sha256 f8021d2d220e96c865eb5960dd604417f9f15d965bd3b4098ac6ed01fd1e5ad6
+  tests/test_api_ha_edge_contract.py  sha256 e3930e76c98c2e028df6b3b61a6d814892f6776221c23f82083ecd82487697c8
   tests/test_api_refusal_need_to_know.py  sha256 76c49f4e2c37275d55c7a34000e2d6b632aa02b446df848a08b0d934d4e76b8b
   tests/test_api_scan_budget.py  sha256 fe0a0d66b439e6cb3050c5f769a60018d154cb8d6f5f3736241f273bf356130d
   tests/test_apply_engine.py  sha256 21d5c7052d3e96639867bf3a63567c4ae983384912818c58997389f5e439a20e
@@ -369,7 +413,8 @@ files:
   tests/test_backup.py  sha256 de2892b35839f781e7d1f79f1dc0c66664eda98f54f70bed425ef912090cba6c
   tests/test_backup_erasures.py  sha256 3ec4c765d4a73c09707a0e3ea5761351a0ef6e0c285428349bef4559de3bdbc9
   tests/test_backup_hygiene.py  sha256 cf6851ecf2cec063caefd8c19dbc98a0b98d6b9325d64abddfe439d58c479735
-  tests/test_broker_features.py  sha256 6fe8960c79356d88c0303a2eda36ead70db4893696dd467bcfc26baa02f94a9e
+  tests/test_broker_features.py  sha256 c78d9ab99b2ccaae1a62f123bb4c8010a9d931cb69cd1c67b922cc8900a6ad98
+  tests/test_build_policy.py  sha256 196b80de8e201b9f3efa6e2e5c468182e7a295ec9183ba026c482c3503dc22ca
   tests/test_c2sp.py  sha256 85aed9d57a35062cee794fc997005a2e56af978882cbd85d86b99d282788e5c3
   tests/test_ceiling_hours.py  sha256 5e2befb0553914f80dd6a5382a28518d8cf3f740dbd820fbc32acb11bc9e63b4
   tests/test_changelog.py  sha256 99ca87318bcb738cc4f8a4a8cb3969e650e1b743b402aa9789ea9ce2b14a0d5f
@@ -378,7 +423,7 @@ files:
   tests/test_commit_witness_keys.py  sha256 0d5709875c55a446a6d8b5d0abf7e01ac307f8b38de0777c8bd3179da893533e
   tests/test_commit_witness_transport.py  sha256 943f5ba939b597ba1e52663671ba2f4714ec924e175e95558a2548463f98d528
   tests/test_config_0029.py  sha256 529db36d468e22d79b9b7b0beed3c9e38c476e7a2e909d468c17df4755360f3e
-  tests/test_connectors.py  sha256 23d36b6ff3525898a9eded40b711a451886448323216eddad669cfd7c2e51856
+  tests/test_connectors.py  sha256 525a7bc27506975836f8cb6b0914ba63dd7391223e654c9fa619870db7438fdf
   tests/test_console.py  sha256 09ef0db857e475d3ac3084dc2077ad49e5ee02295b4990bda8d9f1891f1ace09
   tests/test_console_grants.py  sha256 78ca025fcfd331cdf158ddcf840f3f7636234f2c285cff3e0136a39364812965
   tests/test_contract.py  sha256 3ed4a639d59010345068a9e0ae773116d471cbfcb617932dcf562591f547acad
@@ -410,22 +455,30 @@ files:
   tests/test_edge_report_14.py  sha256 32943e2f69149ff6ea318b02d23d0b4c934ac31a9c9827a57e89d4a5a1ce9b91
   tests/test_edge_rotation_keys.py  sha256 e0b4d4d97c41db3214aa5c23efc7403f59b852f48b752090a5bee2964f8a63c7
   tests/test_edge_sealer.py  sha256 e3cb0fbba34c3b5d2e48fddcfcd43059819682ae13c5adf7b306c683297392ac
-  tests/test_edge_slice_d.py  sha256 f53f904db9604cc36dd3363902bee275b3490f78806f081ccc6bc87a1e38fdd8
+  tests/test_edge_slice_d.py  sha256 af3ed8977e35cda5e91600ce9acc5ce63f170657e40086faac252db6c07411bd
   tests/test_edge_spare_by_change.py  sha256 e12763c275f7e4a9ef04f5f1231fa3c27d86dd80dd0a36321399d5f1ef48994e
   tests/test_edge_two_node_end_unlock.py  sha256 323754c1c4d9a217dd07a8e24340f31bffb03f2e959f2a82f28143e754e2dbfb
   tests/test_edge_two_nodes.py  sha256 a6630a41f50b649fa39e5db647fc932002037c6bf6ec1ecb86a850fb26faaad1
   tests/test_edges.py  sha256 7392fd57c22f231f31ddc456b14d0442a5df884a3b5fe3774705cfdf319dda6a
   tests/test_edges_log_backed.py  sha256 0dae8da3923ecb034e602e72411b40b0e49a1e543cd8631677563928d1a45307
+  tests/test_effective_end.py  sha256 bcd3470de72d4e53c82f75f4287cef42100dba4591f294f198ea4f8a0a05bbd1
+  tests/test_engagement_handover.py  sha256 27c1fc35d06ed1b022db2d583e419bcd7516e3e68194a915555d40f9833d3d4f
+  tests/test_engagement_kinds.py  sha256 d38663940d18555046afde6502ff47228e04da0e2ffc3f56fbf30dbd3566d6cf
+  tests/test_engagement_migration.py  sha256 d27744412feb5db62d0181526725925b59666197bc3af8e876076023ec6b68c4
+  tests/test_engagement_records.py  sha256 358a25a1cd194e611d2544f064308cda5698a163f3b0d8418f587a99598d35f1
+  tests/test_engagement_rules.py  sha256 ad7f08a99bc6e428349c013b7a14f6aaa1e28f76638cf127a280eed12d255213
   tests/test_erased_proof_token.py  sha256 6807d6f1e11ac556371c2049086f1a60ec0b60f0904072c897dbec7efabbd435
   tests/test_events.py  sha256 d1bf15120c08dfa450b484c2c13082acf1243852384575e2c62add33dacb80ae
   tests/test_follow_keys.py  sha256 10b4b1ff8d29e277865aee402bc3afca6df31ff7bab99385e5ce50df73c429d1
   tests/test_follow_never_forks.py  sha256 788b6bd9399fb764dc7e55a24191bc7b3c3ef3ce607a26e6f10a9f4ed0fb6543
   tests/test_fullcheck.py  sha256 edac044438ef1a0b4fc1ce37debe71129f0fd5311e6027efc5eb6817f7ab3199
+  tests/test_go_modules.py  sha256 06b0aeb69a18f49bf4549f4ba2339685422b377effcc15dffeb03985a3285a53
   tests/test_grants.py  sha256 3cc1bc4c2fd3f009618b2d8d77b771afe325cc9008a99ae1edc4afd33244d136
   tests/test_guard.py  sha256 0611372033ac7beebdd4ed023b5abdd9390fd5b83084f56ec7c043fec9fb8ff3
   tests/test_ha_change.py  sha256 c23f7822d875f65b6fd760e529f2725a09a11a236f474226a117ee4fe104c54b
   tests/test_ha_config.py  sha256 0e0614820ad93b576f9b7799151d5e48dcbdf7306057475f7b9da38f42fac0c6
   tests/test_health.py  sha256 71239010ebf1888a9f3af72bc1957b43ed2ba5f1fd68b142a0f6830952a96298
+  tests/test_holder_view.py  sha256 28c3fa7790526f5a48687cedcb326632433e67cd808820965b13d24968a474ad
   tests/test_identity.py  sha256 2c3ded4e06ee603a0b3d2eb5cd581c8c25c261a861012bf0afa50ff4973b52c3
   tests/test_identity_boundary.py  sha256 24d1789992c5845318ce9d54cba1fc66ac7a577f6a44265dc0ff01fb657f01f5
   tests/test_identity_key_cli.py  sha256 8a14f02d990d3b64e0205b4bb57ccd5a972581f2115fbf8fa37ba98ce6b7f6fc
@@ -435,26 +488,36 @@ files:
   tests/test_ipv6_listen.py  sha256 234e8c75c2f4c46e051f38c922d73e1edbf29aa73892c9f6723bdc42e5bd389c
   tests/test_keycloak_child_groups.py  sha256 e3f05f6de06f55669ac17077a08a84b86fc91815b4b1c1a29c66975544e15b47
   tests/test_keys.py  sha256 4180e66c84451ab69ef83abc81b547888c27927988c30e959a33cbfff5b3b0f9
-  tests/test_leak_gate.py  sha256 57502b33ad46d0e8890b6402a421656e291ed28331ed8440a9981216f8273daa
+  tests/test_leak_gate.py  sha256 81f4ec153307ec19c26ee728f39a3b057b04f2efaa8d83f931ee76359f526e3b
   tests/test_leases.py  sha256 f3d49b22ebeaa0f57d9382ad85002981c2faf9e1e5b27dad60294d91ea13328e
+  tests/test_lobby_conformance.py  sha256 fd159c63f430e54a17afd5eea9adefa4f908cb4ed280c722ec258d5184a8d84e
+  tests/test_lobby_home.py  sha256 d3a55f29b036115b5b43a8ba3c2a50fe63cc4336b6fdbc4020c25b874a609099
+  tests/test_lobby_intake.py  sha256 626b133be61fc8440065e71c4466be49a344743542c27914cd880f2d20211876
+  tests/test_lobby_seams.py  sha256 37f4f55a536f7625836661a78a196f73a2dd8488b2ebbd32434a98f0459db32c
   tests/test_log_conformance.py  sha256 8ea4dd48738c633cae6cf8f876b4836095dc09326cfb5c6639cb434c5628368b
   tests/test_log_desk.py  sha256 ae02a3b97f985473b9813e8127e7cc3699974073e9905c39fbf7a7be72a9cc67
   tests/test_log_faults.py  sha256 5d550e2529d72e8ea32c2db423a4db70af2aea047adbb7b3ec7322ff1e9f2604
   tests/test_lote.py  sha256 43d9da86da94918f4f2c5cb19c454d52480d4e4a6d2e74b73850629086097d7f
   tests/test_migrate.py  sha256 4947fbe35005a882218122f8239a9a78468de5d7e2c0702bfae3350a6c40d650
   tests/test_model_claim_lease.py  sha256 ba46a338b93924dd81106319fe2453369bf562a0995719dff78efef69b597455
+  tests/test_model_individuals.py  sha256 9ccaabbefa4c31cb07b6b37e7c67dc5135b9c100dc45cd0f9230e7c464974be1
+  tests/test_model_lifecycle.py  sha256 182ea713dfa19b409f7c660218b177410a2bf813ebf586d0ffa5628be34ffe77
+  tests/test_model_routes.py  sha256 054ec6a4b0dfe4ec6fd2086f13d99c4f531d65ec7baac01d90eb1761829e7748
+  tests/test_model_seats.py  sha256 72a1b7159b08ecd40f52512ace747eaa65359593797069f8dc6f8f0b2976e373
   tests/test_model_signer_failover.py  sha256 e00bbd5c93c0b409e142a2c677cf10ffb25e6d8f6a961781246c7cb57c84a354
+  tests/test_n61_suspended.py  sha256 bd6e9eb7cf771de2d44285bae31d210a4012755e714d59ecdda4e5b7a0042a9b
   tests/test_next_key_u21.py  sha256 db6ed998e350010bf7bbba1b79f9bca2791ef87bfe2867b87049b125e81a5fff
   tests/test_next_steps.py  sha256 702214a459f242c9db7f288ae9f30e8ba752f7abed8126b49c4451a35eef5ad6
   tests/test_no_deployment_names.py  sha256 bb5a72675a93a2aa1821523c8e51fac9739d7271b6f184c0fe1596b636f3d872
+  tests/test_notes_stores.py  sha256 3db12375a13c3539d645f2935938867978206429f43b13255f09099473472274
   tests/test_person_graph.py  sha256 0c6921d7257ce5ad7d2474f9eae734ee7763f85c67f24b9d91ff63cb0d897d05
   tests/test_personkey_js.py  sha256 ebc4b4c2b53f7333886568f1901234755d0f56cda3070f7b9bc638dff2d2ca44
   tests/test_piam.py  sha256 1bde13c290e041aaf099bae6f69b710c3bed80d5c3e1528b6a30b70dfcc5e60a
   tests/test_pools.py  sha256 e02fdd8f736d9b0d28af861927eacc79818141a48ebabf861cdf6cb988706a1e
   tests/test_proposer_proofs.py  sha256 24e92ee47937b779902ac0efe2270fe067d0d36e30871675d476c51e208bf4cb
-  tests/test_public_text_check.py  sha256 5f0da46a8d105f06993b3ab478ebd1bd95135feb2f7fc7802f051991ead37943
+  tests/test_public_text_check.py  sha256 de0362440baaf951d07c15268e8e0b635b3140f660e5b1620909d90b9b3415da
   tests/test_readme.py  sha256 d5f9104dcfba0fb320e8b1d36768ed3a9ff6df1d89738a3208bda292cfb7d523
-  tests/test_reconcile.py  sha256 3d9fde28eeecbcd0b8cef5fa8e16aabfd4160d17d525f32735d4f3630559044f
+  tests/test_reconcile.py  sha256 097b7d62a1ff4a397399497297cd459cb84cafd8ae4efb9b822ae8a9921d1551
   tests/test_reconcile_cap_first_run.py  sha256 b41d86cb8b7869dcb1eaef3a0b7c70ec63c3b7e8a6fd6bfcf9b0a62f53765543
   tests/test_reconcile_high_water_mark.py  sha256 37cfee27a9d86ee1619e9c5c22a6ac64dad4ccf620a56bb4b76c2cbb2271152f
   tests/test_reconcile_links.py  sha256 451d24836c321b8c4f140e2a81994ff4a57faff7810fa1166eff1a1f9009edf9
@@ -472,6 +535,7 @@ files:
   tests/test_reviews.py  sha256 d9dbd893b06f08f682dd835f83f338c8f3716b93833ab69a06a10aff01334549
   tests/test_risk_port.py  sha256 c6449c1eb16b1f7a418954fea6723d93126b6981ee69c8558acca0ddfce428da
   tests/test_scope.py  sha256 0e0aaa9584e3b6908560bb8513ad82e51bfdf824c80fcf1c462e359b16a422a7
+  tests/test_seats.py  sha256 e98e7220525d57fe67da40bfe9d85a29c4469f5d759f807d157bbef6f79e6eda
   tests/test_second_key_standing.py  sha256 39b987db11d1e20d5ba99dca79ce30925a78c901463788800003ff9eda6173c1
   tests/test_seed.py  sha256 f4289fa8d4eca6ea2d26927ade4523d612c5b700a5c9670c2339682b4e3d9087
   tests/test_siem.py  sha256 81427a231af783897125c7bdb4171af1452a86b452136e412de53352b3b471c9
@@ -486,12 +550,13 @@ files:
   tests/test_situation.py  sha256 f163a068a3cc0f540a0e0253242cfad1680b6acd4e33f32c221c10853f8a7d18
   tests/test_snapshot.py  sha256 159cbb00db117f8e3d3874c2fd776dea2d10db6f6eeb3c58bfa550381eeaf69f
   tests/test_snapshot_follow.py  sha256 cc4754731b985d3ffd975c6417f0be00af7e4b2c50db54aeb86a7d7c5dfab0bf
-  tests/test_soar_proposals.py  sha256 3f34cc2aba7993ee0161dcdb1538385a5b0e4e4be98caa5e27e51396cb7816f9
+  tests/test_soar_proposals.py  sha256 e6287ac4b445c153aa16e860ecc0e794524a55e5275d588be99ca974774e55af
   tests/test_soar_webhooks.py  sha256 fb7db56094b3936e4538522f3694b5dd1f1aafd7734cdddeff4db849d1f57aaa
   tests/test_sod_scaling.py  sha256 a9d9eb5fa338c8502cb55ac060be4f9939fa6e316ae416e6f9b3fb29cc2da4dc
   tests/test_ssh_key_type.py  sha256 6f7037eaaeae2663b8bb5776470c96283d9f7493d8bca5d92f0a825c21ed550f
   tests/test_store.py  sha256 26c1643550fb4c5a764029682738fde4b5b494e33223c7aa90325b83fb3b6582
   tests/test_supply_chain.py  sha256 4882ea3362302e224adc7aca0d129192b6e1c0d0cc39ccb8c715e681444e7a34
+  tests/test_suspension_holds_no_power.py  sha256 df79dcfef50146d0cb234b662463c0126765e824b480805c900218280177d6c7
   tests/test_time_fields.py  sha256 e6b9fb5a7827632fe28d8b5eaae82bfc66d5c603026c2b2eebaeb8e5760627e9
   tests/test_trust_store.py  sha256 81767666fee456dc2f8480fd8a4f7d32f3b89ded75d2422b1d4e91a34206a46b
   tests/test_trusted_time.py  sha256 29f33de1bc804e769e52ffd21962c1aaa9037a09eb05be051bab2d6cdd3fa633
@@ -515,25 +580,33 @@ files:
   tools/bench_org.py  sha256 3d75ee0330f95c6e9eb06039c1334aa0235571dfa57307cdcdd89bae4c30c00a
   tools/bench_scale.py  sha256 7680187d5948a8715bd59c4df5ffe0ae07fcdcaa03ef18999441ac93afd800e4
   tools/bench_store.py  sha256 c52df9188bef84ef3bd3375eb60e404b3eed7236324f085ea9859b193a98cc07
-  tools/build_policy.py  sha256 a33fa31c1be51c050a3dd4d9221f0baed8b16d62199d23d18e18f22fe14c7fa2
+  tools/build_policy.py  sha256 36b53440f35fbedf0194433e209b9970c310480a43d64beafde3e2515e40ff05
   tools/changelog.py  sha256 c1c22b17b0969e5bf8cd5f310b1332c64703f643e5e77f3c1f26ec395dbd1043
-  tools/check_people_model.py  sha256 f4f583695b4e63f2e3aaec60b81dfab7bd6a172202478a17a1bba17e7669d146
+  tools/check_lobby_seams.py  sha256 6270ec9c7e92c32dc7a60f2f7cc8620bbf03321f1735b6e64af6af68f1e0b230
+  tools/check_people_model.py  sha256 84a020eb2e925ecfbe23cbe9691cd0435595e00e141752599d7129176f519b02
   tools/distrust_cas.sh  sha256 2cf067ac52353d2c9bfe183c8742c0c426873f6fb2eae0eb55e16fb6f679e5c5
   tools/edge_verifier_vectors.py  sha256 1a006268bf0ba6b879b124f2c75322261fa495a905451769a586c183ecd8bccd
-  tools/fetch_opa.py  sha256 e726e429085004bfcc125b18e434d3f5818a077d739b1c4ad8c946660db7ad49
+  tools/fetch_opa.py  sha256 549c9ca9c7c2b5a7a734eeca16087bd7f6015bb75408e4d102d89a48bd42b2fc
   tools/fuzz_verifier.py  sha256 e6f06d3b3eab59cc8edd3c393713fe719b8850a3bec7e533a10ff9d7cdc26de9
-  tools/gen_api_contract.py  sha256 91f31cfb6d3846d1c12b6aaf14632eeca4c3f070326a620af99ef139ee0cd654
+  tools/gen_api_contract.py  sha256 4a6f7be877c9a6b9f316326e20aee94ae8974d38a10b7eebc6c0575ea8a46157
   tools/gen_custodian_conformance.py  sha256 4d3e26172d6a320e17b571205e2d392ecbb367591d0d292b7f81171f629c2ee8
   tools/gen_edge_conformance.py  sha256 8eb675e2bdfce153b9995dee1f8c69d53b36ad63a69089e40ab665aba0756b47
+  tools/gen_lobby_conformance.py  sha256 ab443948797907e9ae8fd08cf273a02b2efb3978a2bc01252724cab1f952db16
   tools/gen_log_conformance.py  sha256 3bb0e9c73ebdf96de11b5b50a5589336b5dceaa56a965267059802628f987148
   tools/interop/c2sp/go.mod  sha256 0a2560b978648b53473692e1eadb96f173c08d09e96ee0894d2d1c182565bc40
   tools/interop/c2sp/go.sum  sha256 76135379e9ea1818b643c82f31fdc028bdaad163dfa18c45127554931dc90056
   tools/interop/c2sp/main.go  sha256 de8fbcd6d214d5d5d51343c298bf49c0fc62e7a0949818ab9d65e09f79054917
   tools/interop/c2sp/osv-scanner.toml  sha256 45d41a47be1fa57340b2686619560fba055a3bf4d27d3921ebaf1eed9c601ed7
-  tools/leak_gate.py  sha256 fd915b4995635b08c1d7128a9bcf1f75245732f6fe53ba48e6056bd5a9eefd1f
+  tools/leak_gate.py  sha256 08d060b83da21bcccaaead53751fd26570bb898157de879eb3cef76e7f7ae4f9
+  tools/lobby_a3_panels.py  sha256 7b757edf5f8cce5dee5d8987efae97d15de2bab9c1bab0da4f5a6e311d732bad
   tools/model_claim_lease.py  sha256 3e04e9778e8a17c6c97213c447fc6ca93aa0fe341c22afe9977d898d00e65e0e
+  tools/model_individuals.py  sha256 e42e63043876c0bcfa8b5d630404efb3eb2c922641b7bf2f900022c28834664d
+  tools/model_lifecycle.py  sha256 3380148e21987e57ff0d99a12e2e90d782db7dbc2a90ea31107f34be1de69840
+  tools/model_routes.py  sha256 3234931344c93d9cdb0cc7ca7053b9e9bc854c6ad8c6ad0be2b851d6efca7c75
+  tools/model_seats.py  sha256 20247c8517f59d7905e226d38321f04615f40807c98e304a43823655a1a872ba
   tools/model_signer_failover.py  sha256 080c4fdf8c7047bb798a8192976f9f7d2efb1017babbdc62c024e0b6187f5be0
   tools/public_text_check.py  sha256 21383f2559bfbceacde7e4ce9f611fe078b1f3124c86a907383a1bf5d2f28a06
   tools/render_estate.py  sha256 4002c26c980e57d06111267a5aeeeec22bb3ca99634a4c3cf872baaf4370a309
+  tools/render_lobby_a3.py  sha256 f2d984e4ee8b45ce7cd419ffa3a7a1948edd3d3be13efec6537dc9086cac4f78
   tools/sign_policy_release.py  sha256 c4fc82ad667408e444a3e7b37c4f435e9271758d610a4344e907639e227a4707
   tools/soak_core.py  sha256 5df8521a48b89c9762be4dd80db66be875dd75139da196b3b8ff83590705ef13

@@ -36,6 +36,8 @@ SPEC: dict[str, tuple[str, str, tuple[str, ...]]] = {
                                        "readiness bound.", ()),
     "keyclerk_reconcile_drift": ("gauge", "Findings in the reconciler's last run (drift from the records).", ()),
     "keyclerk_reconcile_failed": ("gauge", "1 when the reconciler's last run errored or refused. Alert: 1.", ()),
+    "keyclerk_reconcile_logout_refused": ("gauge", "Removed people the broker refused to log out in the last run "
+                                          "(the writer may not manage users). Alert: above 0.", ()),
     "keyclerk_edge_pulls_total": ("counter", "Bundle pulls by edges by result (served, refused).", ("result",)),
     "keyclerk_edge_incidents_total": ("counter", "Edge incidents by kind. Alert: attestation_failed, any.",
                                       ("kind",)),
@@ -69,7 +71,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     "outcome": ("applied", "pending", "refused", "recovered", "withdrawn", "expired", "other"),
     "reason_class": ("approvers", "managers", "root", "other"),
     "reason": ("head", "places", "situations", "sod", "catalogue", "group_tree", "schema", "root", "bound", "unknown",
-               "forced", "config", "other"),
+               "forced", "config", "seats", "other"),
     "op": ("public_key", "sign_line", "commit", "ping", "migrate", "head", "propose", "links", "tokens", "checkpoint",
            "anchors", "start", "link_subject", "snapshot", "snapshot_state", "other"),
     "result": ("served", "refused"),

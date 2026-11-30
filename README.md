@@ -17,7 +17,7 @@
 Access leases for Keycloak. KeyClerk receives people, checks who they are, and hands out keys that end by
 themselves: for employees, contractors, visitors and partners, for applications, privileged roles and doors.
 
-> Status: engine 0.30.0 (2026-11-29). The source is public and released on PyPI (`pip install keyclerk`). It runs on one host for a demo
+> Status: engine 0.31.0 (2026-11-30). The source is public and released on PyPI (`pip install keyclerk`). It runs on one host for a demo
 > and a local test stack; nobody else should run it in production yet. What follows separates what runs today, what exists as a tested library that nothing runs yet,
 > and what is designed only. A claim moves up a column only with the code and a test.
 
@@ -30,8 +30,7 @@ themselves: for employees, contractors, visitors and partners, for applications,
 
 The estate, drawn as the mark's two keys on one ring: the guest's side and the inside meet only at the public edge,
 every arrow points from the side that opens the connection, and nothing outside connects in. Desk,
-signer, custodian, broker integration and edges run today (below); the lobby, one public entry for many homes, is in
-development. Drawn by `tools/render_estate.py`.
+signer, custodian, broker integration, edges and the lobby, one public entry for many homes, run today (below). Drawn by `tools/render_estate.py`.
 
 ## Why
 
@@ -83,6 +82,18 @@ meant to grow: [docs/what-sets-keyclerk-apart.md](docs/what-sets-keyclerk-apart.
   conformance set (`tests/conformance/edge.json`). The bundle key is still a file of its own; moving every granting key into the checking signer is decision 0021,
   not built. Since edge protocol 1.3 a bundle carries no e-mail address: an edge fetches it sealed when it needs it.
 
+- **People and engagements** (decision 0038, from 0.31.0): an engagement says who a person works for, as what, under
+  which sponsor and until when; its details stay beside the log, erasable, and the checking signer checks them by
+  digest. Every access end is computed in one place (`keyclerk/lifecycle.py`), the earliest of its bounds, and every
+  holder sees it with its reason. The sponsor rule is policy (`identity.rego`). An existing deployment migrates from
+  the desk's Migration page: engagements are made in batches and confirmed one at a time; existing records stay as
+  they are.
+- **Partner seat pools** (decision 0035 D3, from 0.31.0): a sponsor gives a partner organisation's account manager a
+  pool of seats for one application; she and her deputies give and end colleagues' seats within the pool's limits.
+- **The lobby** (decision 0036, from 0.31.0): one public entry for one or more homes (`cmd/keyclerk-lobby`, Go
+  standard library only). People ask for access, make a data-protection request or report a leaver; the lobby checks
+  the address and seals the request to its home, whose desk pulls it, shows it to the people who decide it (data
+  protection first, with its legal due date) and publishes the answer back to the requester's status page.
 - **Backup and restore** (decisions 0019, 0029; from 0.27.0): `python -m keyclerk.backup` takes the desk's and the
   signer's stores, verifies the copy, and encrypts it with age to the custodians in `backup.recipients`; a signed
   manifest, a signed erasure journal (so a restore never brings back what was erased) and a signed shipped record sit
@@ -283,6 +294,7 @@ age of its last run.
 ```
 pip install -e ".[dev]"
 git config core.hooksPath hooks      # the pre-push gate
+python tools/build_policy.py --from-records   # compiled policies (OPA, the version tools/fetch_opa.py pins)
 pytest
 opa test keyclerk/policy/
 ```

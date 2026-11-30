@@ -1,0 +1,129 @@
+# Decision 0036 with 0035: one lobby, several homes, the full stack and every seam between them.
+# Each seam: who starts it (init), its direction, how it is authenticated, what crosses it, whether that is personal
+# data (pd), whether it crosses a trust boundary, what happens when it fails, how the sender knows it arrived (ack),
+# which decision points govern it, and its status: decided (in an accepted or proposed record), draft (0035/0036),
+# gap (nothing decides it yet), or negative (a seam that must NOT exist; listed so its absence is checked).
+zones:
+  people:   {label: "People (outside)", x: 8,   w: 50,  trust: untrusted}
+  public:   {label: "Public: the lobby", x: 60,  w: 82,  trust: public}
+  home_a:   {label: "Home A (one KeyClerk deployment)", x: 146, w: 152, trust: home}
+  home_b:   {label: "Home B", x: 300, w: 42, trust: home}
+  outside:  {label: "Systems behind and beside the homes", x: 346, w: 68, trust: third_party}
+
+# Home components reachable from outside by design, each with the record that makes it so. Anything else reached
+# from outside a home is a finding.
+public_endpoints:
+  broker: "sign-in and activation (0003, 0036 A3)"
+  edge_relay: "edges long-poll for bundles through a relay (0026, 0027)"
+
+components:
+  requester:   {zone: people, short: "Requester", label: "Requester", sub: "external person, browser or phone", x: 11, y: 30, subject: true}
+  scanner:     {zone: people, short: "Mail scanner", label: "Mail scanner", sub: "gateway that opens links (adversary)", x: 11, y: 56}
+  coordinator: {zone: people, short: "Coordinator", label: "Partner coordinator", sub: "external, holds a lease", x: 11, y: 82}
+  partner_org: {zone: people, short: "Partner org", label: "Partner organisation", sub: "management, mandate, leavers", x: 11, y: 108}
+  sponsor:     {zone: people, short: "Sponsor", label: "Sponsor + deputy", sub: "deploying organisation", x: 11, y: 134, internal: true}
+  staff:       {zone: people, short: "Checker, admins", label: "Checker, admins x2", sub: "deploying organisation", x: 11, y: 160, internal: true}
+
+  entry:       {zone: public, short: "Entry pages", label: "Entry pages", sub: "signed by each home; QR leads here", x: 64, y: 30}
+  possession:  {zone: public, short: "Possession", label: "Possession check", sub: "code to the address; rate limits", x: 64, y: 56}
+  sealed:      {zone: public, short: "Sealed store", label: "Sealed-request store", sub: "ciphertext to the home key, until fetched", x: 64, y: 82}
+  status:      {zone: public, short: "Status page", label: "Status page", sub: "shows what the home signed", x: 64, y: 108}
+  lobby_mail:  {zone: public, short: "Lobby mail", label: "Lobby mail out", sub: "possession codes (SPF, DKIM, DMARC)", x: 64, y: 134}
+
+  puller:      {zone: home_a, short: "Puller", label: "Lobby puller", sub: "outbound fetch, ack, publish", x: 150, y: 60}
+  desk:        {zone: home_a, short: "Desk", label: "Desk", sub: "API, queues, case view (0005)", x: 150, y: 100}
+  signer:      {zone: home_a, short: "Signer", label: "Checking signer", sub: "signs revisions (0015, 0021)", x: 150, y: 140}
+  custodian:   {zone: home_a, short: "Custodian", label: "Key custodian", sub: "records key (0033)", x: 150, y: 180}
+  store:       {zone: home_a, short: "Change log", label: "Change log + side table", sub: "SQLite; personal data erasable (0022, 0028)", x: 150, y: 220}
+  witness:     {zone: home_a, short: "Witness", label: "Commit witness", sub: "HA referee (0031)", x: 222, y: 140}
+  reconciler:  {zone: home_a, short: "Reconciler", label: "Reconciler", sub: "single writer; mass-removal cap", x: 222, y: 60}
+  broker:      {zone: home_a, short: "Broker", label: "Broker (Keycloak realm)", sub: "Organizations; activation and sign-in (public)", x: 150, y: 30}
+  targets:     {zone: home_a, short: "Target plugins", label: "Downstream-target plugins", sub: "declared capability (0035 B)", x: 222, y: 100}
+  siem:        {zone: home_a, short: "SIEM", label: "SIEM / operations", sub: "metrics, incidents (0018)", x: 222, y: 180}
+  staff_idp:   {zone: home_a, short: "Staff IdP", label: "Staff IdP", sub: "federated behind the broker", x: 222, y: 30}
+  edge_relay:  {zone: home_a, short: "Edge relay", label: "Edge relay", sub: "bundles out, reports in (0027)", x: 222, y: 274}
+  verifier:    {zone: home_a, short: "Wallet verifier", label: "Wallet verifier", sub: "OpenID4VP endpoint (0034)", x: 150, y: 274}
+  hr:          {zone: home_a, short: "HR feed", label: "HR / leaver feed", sub: "deploying organisation", x: 150, y: 250}
+
+  puller_b:    {zone: home_b, short: "Puller B", label: "Lobby puller B", sub: "same as A", x: 303, y: 60}
+  broker_b:    {zone: home_b, short: "Home B stack", label: "Home B stack", sub: "desk, signer, broker ...", x: 303, y: 100}
+
+  saas:        {zone: outside, short: "SaaS", label: "SaaS target", sub: "login layer + app sessions + profiles", x: 350, y: 30}
+  edge:        {zone: outside, short: "Edge", label: "Edge (bastion)", sub: "agent + Warpgate, pulls bundles", x: 350, y: 200}
+  registry:    {zone: outside, short: "Registry", label: "Company registry", sub: "org verification (KBO)", x: 350, y: 100}
+  wallet:      {zone: outside, short: "Wallet", label: "EUDI wallet", sub: "presentations (0034)", x: 350, y: 150}
+
+seams:
+  - {id: L1, phase: 1, from: requester, to: entry, init: requester, auth: none (public), data: "page request", pd: no, boundary: true, fail: "no entry, no harm", ack: none, rules: "0036.5, 0035.13", status: draft}
+  - {id: L2, phase: 1, spine: true, from: requester, to: possession, init: requester, auth: none + rate limit, data: "mail address, entry id", pd: yes, boundary: true, fail: "refused or throttled", ack: "code sent", rules: "0035.14, 0036.6, 0036.11", status: draft}
+  - {id: L3, phase: 1, from: lobby_mail, to: requester, init: lobby, auth: "SPF/DKIM of the lobby's domain", data: "one-time code", pd: no, boundary: true, fail: "bounce; request never exists", ack: "code entered", rules: "0035.14, 0035.19", status: draft}
+  - {id: L3s, phase: 1, from: scanner, to: lobby_mail, init: scanner, auth: none, data: "prefetch of links", pd: no, boundary: true, fail: "a burnt single-use link", ack: none, rules: "0035.15a", status: draft}
+  - {id: L4, phase: 1, spine: true, from: possession, to: sealed, init: lobby, auth: "code matches", data: "request sealed to the home key; clear address dropped", pd: yes, boundary: false, fail: "request not created", ack: "reference number shown", rules: "0036.6", status: draft}
+  - {id: L5, phase: 1, spine: true, from: puller, to: sealed, init: home, auth: "home key, signed fetch", data: "sealed requests; ack deletes", flow: in, pd: yes, boundary: true, fail: "requests wait until their deadline", ack: "home acks, lobby keeps a stub", rules: "0036.4, 0036.4a", status: draft}
+  - {id: L6, phase: 1, from: puller, to: entry, init: home, auth: "home signs entries", data: "access kinds, texts, routing, home encryption key", pd: no, boundary: true, fail: "entry not shown", ack: "lobby echoes the entry digest", rules: "0036.5", status: draft}
+  - {id: L7, phase: 1, from: puller, to: status, init: home, auth: "home signs status", data: "state, blocker, deadline, next actor (role)", pd: no, boundary: true, fail: "stale status", ack: "digest echo", rules: "0036.7, 0035.17", status: draft}
+  - {id: L8, phase: 1, from: requester, to: status, init: requester, auth: "reference + possession", data: "status of one request", pd: no, boundary: true, fail: "page unavailable", ack: none, rules: "0035.17, 0036.7", status: draft}
+  - {id: L9, phase: 1, from: sealed, to: desk, init: lobby, auth: "-", data: "lobby pushing into a home", pd: yes, boundary: true, fail: "-", ack: "-", rules: "0036.4", status: negative}
+  - {id: X1, phase: 6, from: puller, to: puller_b, init: "-", auth: "-", data: "a person index across homes", pd: yes, boundary: true, fail: "-", ack: "-", rules: "0032 N1, 0036.6", status: negative}
+  - {id: L10, phase: 1, from: puller_b, to: sealed, init: home, auth: "home B key", data: "home B's sealed requests", flow: in, pd: yes, boundary: true, fail: "as L5", ack: "as L5", rules: "0036.4", status: draft}
+  - {id: H1, phase: 1, spine: true, from: puller, to: desk, init: home, auth: "inside the home", data: "the opened request, kept beside the records (erasable side table, never the log) and routed by entry; lobby attestation = lowest evidence", pd: yes, boundary: false, fail: "retry; the deadline runs", ack: "kept before the lobby is acknowledged; received, then being checked when a decider opens it", rules: "0036.9, 0036.50, 0035 N22, #21", status: decided}
+  - {id: H2, phase: 2, from: staff, to: desk, init: person, auth: "fresh sign-in at the broker, signature (0006)", data: "check, sponsor approval, suspend, lift x2", pd: yes, boundary: true, fail: "nothing approved by silence", ack: "signed revision", rules: "0006, 0035 N19-N21, N23", status: decided}
+  - {id: H2s, phase: 2, spine: true, from: sponsor, to: desk, init: person, auth: "fresh sign-in, signature", data: "approval, renewal, package, deputy", pd: yes, boundary: true, fail: "escalation to the deputy, then fail closed", ack: "signed revision", rules: "0035 N23, 21a, 15b", status: draft}
+  - {id: H3, phase: 6, from: desk, to: signer, init: home, auth: "proposer proof (0015)", data: "revision to sign", pd: no, boundary: false, fail: "refused revision", ack: "signature", rules: "0015, 0021", status: decided}
+  - {id: H4, phase: 6, from: signer, to: custodian, init: home, auth: "custodian protocol", data: "body to sign at a position", pd: no, boundary: false, fail: "refuses a fork", ack: "signature", rules: "0033", status: decided}
+  - {id: H5, phase: 6, from: signer, to: witness, init: home, auth: "witness protocol", data: "head", pd: no, boundary: false, fail: "HA stops, never forks", ack: "cosignature", rules: "0031", status: decided}
+  - {id: H6, phase: 6, from: signer, to: store, init: home, auth: "inside", data: "signed revision; personal data in the side table", pd: yes, boundary: false, fail: "write-ahead", ack: "commit", rules: "0022, 0028", status: decided}
+  - {id: H7, phase: 3, from: signer, to: reconciler, init: home, auth: "signed plan, identity map", data: "memberships to apply", pd: yes, boundary: false, fail: "drift reported", ack: "applied state read back", rules: "0021, 0003", status: decided}
+  - {id: H8, phase: 3, spine: true, from: reconciler, to: broker, init: home, auth: "admin API, single writer", data: "subject, organisation membership, invitation (existing subject: N30)", pd: yes, boundary: false, fail: "retry; drift", ack: "read back", rules: "0003, 0035 N30, 11a", status: draft}
+  - {id: H9, phase: 3, spine: true, from: broker, to: requester, init: home, auth: "broker's mail domain", data: "invitation link to the activation page", pd: yes, boundary: true, fail: "bounce; invitation deadline runs (N31)", ack: "activation", rules: "0035.15, 15a, N31", status: draft}
+  - {id: H10, phase: 3, spine: true, from: sponsor, to: requester, init: person, auth: "call-out to the registered number", data: "one-time activation code (out of band)", pd: no, boundary: true, fail: "no activation", ack: "activation", rules: "0035.15, 11b, 12d", status: draft}
+  - {id: H11, phase: 3, spine: true, from: requester, to: broker, init: requester, auth: "invitation + code; required actions", data: "mail verification, passkey or TOTP enrolment", pd: yes, boundary: true, fail: "invitation expires", ack: "event to the desk", rules: "0035.15, 0007", status: draft}
+  - {id: H12, phase: 3, from: broker, to: desk, init: home, auth: "event stream, back-channel logout", data: "activation done, sign-ins, logouts", pd: yes, boundary: false, fail: "reconcile catches up", ack: "event id", rules: "0007, 0018", status: decided}
+  - {id: H13, phase: 3, from: targets, to: saas, init: home, auth: "SCIM / vendor API / ticket", data: "deprovision per layer", pd: yes, boundary: true, fail: "kill pending; incident past SLA", ack: "read-back per layer", rules: "0035.4-7, 6a", status: draft}
+  - {id: H14, phase: 4, spine: true, from: requester, to: saas, init: requester, auth: "OIDC via the broker", data: "sign-in, app session", pd: yes, boundary: true, fail: "-", ack: "-", rules: "0035 6a (subject as key)", status: draft}
+  - {id: H15, phase: 5, from: broker, to: saas, init: home, auth: "SSF/CAEP", data: "session revoked", pd: no, boundary: true, fail: "short sessions carry it", ack: "-", rules: "0018, 0035.7", status: draft}
+  - {id: H16, phase: 5, from: targets, to: saas, init: home, auth: "export or API", data: "account list with sign-in method", flow: in, pd: yes, boundary: true, fail: "heartbeat missed: new grants pause", ack: "daily reconciliation", rules: "0035.6, 6b", status: draft}
+  - {id: H17, phase: 6, from: desk, to: siem, init: home, auth: "audit export", data: "events, kill-pending incidents, download-log counts", pd: yes, boundary: false, fail: "metric and alert", ack: "-", rules: "0018, 0035.21b", status: decided}
+  - {id: H18, phase: 4, from: staff_idp, to: broker, init: staff, auth: "federation", data: "staff sign-in", pd: yes, boundary: true, fail: "-", ack: "-", rules: "0003", status: decided}
+  - {id: H19, phase: 2, from: hr, to: desk, init: home, auth: "feed", data: "staff leavers, including sponsors", pd: yes, boundary: false, fail: "monthly sponsor check (21a)", ack: "-", rules: "0032.9, 0035.21a", status: draft}
+  - {id: P1, phase: 2, from: coordinator, to: desk, init: person, auth: "own lease at the broker; scope by the desk", data: "requests, affiliation attestations, leaver reports", pd: yes, boundary: true, fail: "mass-removal cap (12c)", ack: "signed revision", rules: "0035 D, 11a-11c, 12c", status: draft}
+  - {id: P2, phase: 2, from: partner_org, to: sponsor, init: person, auth: "signed letter or registry extract, to the sponsor", data: "agreement, mandate, first coordinator", pd: yes, boundary: true, fail: "organisation stays proposed", ack: "signed revision", rules: "0035 D2 12a-12b", status: draft}
+  - {id: P3, phase: 2, from: desk, to: registry, init: home, auth: "public registry API", data: "registry number lookup", pd: no, boundary: true, fail: "verification waits", ack: "-", rules: "0035 D2 12a", status: draft}
+  - {id: W1, phase: 2, from: wallet, to: verifier, init: requester, auth: "OpenID4VP, registration certificate", data: "presented claims (evidence)", pd: yes, boundary: true, fail: "evidence absent", ack: "-", rules: "0034", status: decided}
+  - {id: E1, phase: 4, from: edge, to: edge_relay, init: edge, auth: "edge key, long poll (0026)", data: "bundles out, reports in", pd: yes, boundary: true, fail: "leases run out on horizons", ack: "report", rules: "0014, 0026", status: decided}
+  - {id: G1, phase: 5, from: partner_org, to: desk, init: "?", auth: "?", data: "the agreement ended early", pd: no, boundary: true, fail: "?", ack: "?", rules: "0035 N27", status: gap}
+  - {id: G2, phase: 5, from: requester, to: possession, init: requester, auth: "possession of the address at the lobby's data-protection entry; sealed to the home, then H1", data: "erasure or access request from someone without an account", pd: yes, boundary: true, fail: "the legal due date shows first in the deciders' Needs you, marked late once past", ack: "the status page: received, being checked, the answer", rules: "0028, 0036 Q6, #21, GDPR art. 12(3), 15, 17", status: decided}
+  - {id: G3, phase: 6, from: puller, to: entry, init: home, auth: "?", data: "home encryption key rotation", pd: no, boundary: true, fail: "?", ack: "?", rules: "0021 (records key), 0036.6", status: gap}
+
+# The lifecycle, as lanes, with the seams that carry each step (the model's step labels, tools/model_lifecycle.py).
+panels:
+  1: "A person finds an entry page, proves their mailbox with a code and leaves a request sealed to one home. The home pulls it in; the lobby never pushes into a home."
+  2: "A checker and a sponsor decide at the desk after a fresh sign-in. A coordinator proposes and attests but never approves; the organisation is onboarded through the sponsor."
+  3: "The signed decision reaches the reconciler, which invites the subject at the broker. The sponsor calls the person with a code; the person activates and enrols a second factor."
+  4: "The person signs in to the SaaS through the broker, and reaches bastions through edges that pull their bundles. Staff sign in through their own identity provider."
+  5: "Ending access reaches every layer: sessions revoked, accounts removed and read back, side-door accounts found. Two paths have no owner yet: an agreement ending early, and erasure for someone without an account."
+  6: "Every decision becomes a signed revision: the signer, the key custodian and the commit witness keep the change log. How the lobby learns a home's new key is still open."
+
+lifecycle:
+  - {step: "request", seams: [L1, L2, L3, L4], phase: 1, lane: requester}
+  - {step: "verify mail", seams: [L3, L4], phase: 1, lane: requester}
+  - {step: "import into the home", seams: [L5, H1], phase: 2, lane: home}
+  - {step: "checker passes / refuses", seams: [H2], phase: 2, lane: home}
+  - {step: "sponsor approves / refuses", seams: [H2s, H3, H4, H5, H6], phase: 2, lane: home}
+  - {step: "invite (existing subject: renew)", seams: [H7, H8, H9], phase: 3, lane: home}
+  - {step: "out-of-band code", seams: [H10], phase: 3, lane: sponsor}
+  - {step: "accept invitation", seams: [H11, H12], phase: 3, lane: requester}
+  - {step: "provision downstream", seams: [H13], phase: 3, lane: home}
+  - {step: "use", seams: [H14, E1], phase: 4, lane: requester}
+  - {step: "review keeps / silent: escalate", seams: [H2s], phase: 4, lane: sponsor}
+  - {step: "affiliation lapses", seams: [P1, W1], phase: 5, lane: partner}
+  - {step: "coordinator reports leaver", seams: [P1], phase: 5, lane: partner}
+  - {step: "coordinator leaves", seams: [P1], phase: 5, lane: partner}
+  - {step: "sponsor leaves", seams: [H19], phase: 5, lane: home}
+  - {step: "agreement ends", seams: [G1], phase: 5, lane: partner}
+  - {step: "admin suspends / two admins lift", seams: [H2], phase: 5, lane: home}
+  - {step: "misuse flagged", seams: [H2, H17], phase: 5, lane: home}
+  - {step: "lose factor / recovery", seams: [H2, H10, H11], phase: 5, lane: requester}
+  - {step: "expiry, kill pending, read-back", seams: [H7, H8, H13, H15, H16], phase: 5, lane: home}
+  - {step: "ask erasure", seams: [G2], phase: 5, lane: requester}
+  - {step: "status by reference", seams: [L7, L8], phase: 1, lane: requester}

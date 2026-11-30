@@ -73,6 +73,10 @@ contract an edge implements, has its own list: github.com/keyclerk/edge-protocol
 - [OPENSSH-U2F] OpenSSH, *PROTOCOL.u2f*: the sk-ssh-ed25519 and sk-ecdsa-sha2-nistp256 key formats a phoned unlock
   binds to. <https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.u2f>
 - [RFC9110] R. Fielding, M. Nottingham, J. Reschke, *HTTP Semantics*. <https://www.rfc-editor.org/rfc/rfc9110>
+- [RFC9111] R. Fielding, M. Nottingham, J. Reschke, *HTTP Caching*: the lobby's dynamic pages are no-store (decision
+  0036). <https://www.rfc-editor.org/rfc/rfc9111>
+- [RFC9421] A. Backman, J. Richer, M. Sporny, *HTTP Message Signatures*: weighed for the lobby's signed calls (decision
+  0036). <https://www.rfc-editor.org/rfc/rfc9421>
 - [RFC7239] A. Petersson, M. Nilsson, *Forwarded HTTP Extension*: the client address behind a listed proxy
   (`api.forwarded_header`). <https://www.rfc-editor.org/rfc/rfc7239>
 - [OPENAPI] OpenAPI Initiative, *OpenAPI Specification 3.1.0*: the API contract (`keyclerk/schema/api.openapi.json`).

@@ -168,6 +168,22 @@ def check_side(kind: str, key: str, record=None) -> None:
         from keyclerk import anchors
         if set(record) != {"anchor"} or not anchors.is_internal(record["anchor"]) or len(key) != 64:
             raise StoreRefused("an anchor_idp row is {anchor}, filed under the sha256 of the identity provider's id")
+    elif kind == "engagement_details":            # decision 0038 point 3: an engagement's attributes, erasable
+        from keyclerk import engagements
+        errs = engagements.detail_errors(record)
+        if errs or record.get("engagement_id") != key:
+            raise StoreRefused(f"engagement details {key[:40]}: " + (errs[0] if errs else "filed under another id"))
+    elif kind == "notes":                         # decision 0038: why something happened, filed under its record's id
+        from keyclerk import notes
+        if set(record) != {"salt", "code", "text"} or record["code"] not in notes.CODES \
+                or not isinstance(record["text"], str) or len(record["text"]) > 2000 \
+                or not isinstance(record["salt"], str) or len(record["salt"]) != 32:
+            raise StoreRefused("a note is {salt, code, text}, its code from keyclerk.notes.CODES, filed under the record id")
+    elif kind == "lobby_requests":                # issue #21: a request taken in from the lobby, filed under its reference
+        from keyclerk.lobby import intake
+        errs = intake.record_errors(record, key)
+        if errs:
+            raise StoreRefused(f"lobby request {key[:40]}: {errs[0]}")
     elif record.get(SIDE_IDS[kind]) != key:
         raise StoreRefused(f"{kind} {key[:40]}: the key is not the record's {SIDE_IDS[kind]}")
 
