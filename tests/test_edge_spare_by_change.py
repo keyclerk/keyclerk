@@ -58,6 +58,10 @@ def test_a_spare_added_by_a_rotation_pulls_and_can_be_promoted(edge_server):
                      header=E.sign_request(NODE2, "plant-a", "POST", "/api/v1/edge/report", json.dumps(body).encode()))
     assert code == 200, out
     assert "break_glass_promotion" in _kinds(desk)
+    view = next(e for e in desk.edges(W(INGRID)) if e["edge_id"] == "plant-a")   # #18 item 3: the officer sees it
+    assert view["site_key_id"] and view["active_node"] == E.key_id(E.public_hex(NODE2))
+    node = next(n for n in view["nodes"] if n["node"] == view["active_node"])
+    assert node["activation"]["by"] == "break_glass" and "statement" not in node["activation"]
 
 
 def test_the_rotation_waits_for_the_security_officer_and_describes_the_spare(edge_server):

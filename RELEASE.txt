@@ -1,5 +1,5 @@
 profile: engine
-KeyClerk: 0.31.2
+KeyClerk: 0.31.3
 files:
   .clusterfuzzlite/Dockerfile  sha256 6bf1105f920b65f7e42987704590747b52c3aa73b5c48f476d13c5dd06119b9e
   .clusterfuzzlite/build.sh  sha256 a4b4235d0cb4106745be0c991160b548925951fcc8bd2c209fa8fb7a377f5484
@@ -22,20 +22,20 @@ files:
   .github/workflows/release.yml  sha256 77061b1b0cf5e740bb629d61c71ffef367f69a83e87e66b420f0094652d0c607
   .github/workflows/scorecard.yml  sha256 0cf17ddfdfc913e415a80f8c0c14f23e584fe375930d00a53b9787b8a6cd8566
   .gitignore  sha256 ef1ccfcc955004643e7245693d7354008f0ba91f74780ca9d68212a99b8827fc
-  CHANGELOG.md  sha256 f067fd04d7eea1d8595a456b59c8f3b28ca93a3a687a74b3a4cd924d72fbb973
+  CHANGELOG.md  sha256 96c00003cc555fffda4990c91fecc270600413244defa2c4ce47612e4f31a8a6
   CLA.md  sha256 e3c71aa14f1afa369eb41d86db6ad16475cb76e89c45497896a91557173e310f
   CODE_OF_CONDUCT.md  sha256 ef45f8b74bed9f725eba033667af8893b1c2c352d910ef3efc2478874eb5ba29
   CONTRIBUTING.md  sha256 3d1079f04067067aa404211ca1b832c359cc9b53c2af66d2fbea43021f2c8329
-  Containerfile  sha256 82e69d0a5aeec845c128101a35836d4df78579a606b31f3feed9a30d56b13ae2
+  Containerfile  sha256 69f26c3662685a55a4f346d6418c362555874ba8216700a1eda5e7b5f549fd92
   GOVERNANCE.md  sha256 044c01971815d1e8c5298e188826b6d402d9d63938781a3ab9c142ade434d4fb
   LICENSE  sha256 57fb42fbcd0b037ce528ed8f72f1ec095d67bc6825ecf1448ff39be1fe68a4b4
   LICENSES/EUPL-1.2.txt  sha256 57fb42fbcd0b037ce528ed8f72f1ec095d67bc6825ecf1448ff39be1fe68a4b4
   LICENSES/MIT.txt  sha256 b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5
   MAINTAINERS.md  sha256 6705a31dceb074478400989a2e94d8b8a5bea7050a73783c8460e397f972ca0f
   NOTICE  sha256 6e6a422362f953e3bcb77b258746afba662cb29df799ccc7deba4c0a89c67317
-  README.md  sha256 85c69431b793da86f0b3c900faf0cfeb4b6d2a72dccea71a071ff4d227f11504
+  README.md  sha256 0f98c178c07624f36151d2466bc78ae1ab624985148df980c7b2382083b45e87
   REUSE.toml  sha256 519c75d50035eb67653d06556a178e8014f6a7d2f346bbbecae3e95c146dc1b3
-  ROADMAP.md  sha256 edeabc74412643dbece548a151b7723af8016b7444db52bf72d0e437adce36de
+  ROADMAP.md  sha256 8d8c463d6053ac4cb9aaec61c090e033332e2179c99b2b08fc08a130c107ae68
   SECURITY.md  sha256 7037b2de4f19026dec298344ff9956c8088884aea1a64cffb3de8834cab71700
   SUPPORT.md  sha256 22ff2b9f27d4b86aae872c1ad172c4d622d1652ce361d57e3e674424f462bba5
   TRADEMARK.md  sha256 b2553b3c96f2f807baf504fe711edb5f5beb19d936c010d90fd8b4aa6eb77c70
@@ -153,7 +153,7 @@ files:
   docs/decisions/0033-a-key-custodian-under-the-checking-signer.md  sha256 b5cdc30786870dda5b991b8ba7126e215f1582f3efcb22874a9a7e1b4dff6ddf
   docs/decisions/0034-receiving-eudi-wallet-credentials.md  sha256 e39431b65569d868b36416aabd28f4ef555c33f3a0f99ffef794990c2bd6499b
   docs/decisions/0035-external-user-lifecycle-invariants-and-gaps.md  sha256 12589b3cc79532af3eee922f92ba0d437d723ca4607760aa7576e4d30d6abc58
-  docs/decisions/0036-one-lobby-for-many-homes.md  sha256 891916b56ccb829a0a761a2f5a29314065d29f9f88882f1f568b4d2b73c3c9e5
+  docs/decisions/0036-one-lobby-for-many-homes.md  sha256 be7bb6a21f9cf98e2b8ff10c12896aa3919394878146f4b32c1aacc60d629053
   docs/decisions/0037-private-individuals-transport-belongings-and-relations.md  sha256 356a872c0d866120da72ce510efa58ef517033b4d3258e068459a9ba8e3eb82d
   docs/decisions/0038-people-engagements-and-the-lease-state-machine.md  sha256 0782bb5e0fab3878d35e00ffdc172d524f9180f38a22a27f4b45b561f0fa2b41
   docs/decisions/README.md  sha256 77ae366b1e1288a39716ccc222d332fe3239eaec59305c70ce5f506b4984f249
@@ -163,7 +163,7 @@ files:
   docs/examples/wallet-registry.yaml  sha256 fd15ca9ac56492b9004f598f4c76372d1fec9d8ea080a97fac749eda7e1992c3
   docs/install.md  sha256 d6a8a87aaa8472f076f7bfaf45963e4fea66143e429260d584c685775010e1c1
   docs/keyclerk-edge-interface.md  sha256 9c9f7349f844ea1b9cecc57cd26362c5564ffe06d39d43ecc807f12aee0671b4
-  docs/lobby.md  sha256 d7b70a5a0b589eb0f2cb2b642b46d31d2ff611a54e6c909fe5915ed6163de538
+  docs/lobby.md  sha256 2872a300bb6b5ed3d65c922248893adca6c02580ae54e73c42ba65cb3f54e4e3
   docs/migrate-to-change-log.md  sha256 3f39a66c3bb6b6eed75100a1f179f6eb6d806eacacacca198c7ce4203bb5aad4
   docs/references.md  sha256 60bc9aee1fd5ee621bf9e96816c4d4313a1584a83c85c89f14b3526ab9474f2a
   docs/specs/ClaimLease-AnchorRawWall.cfg  sha256 4f41676e8c1f9be92bf5f2d025bb841956c88bd25b2543c52c52b60ae98fe3e0
@@ -193,7 +193,7 @@ files:
   docs/specs/lobby-homes-a3-1.svg  sha256 7e9a21048c4ffd0e180a41cf3e203ae0e4a4e2571d296f4d4df1c85b07f31f2b
   docs/specs/lobby-homes-a3-2.svg  sha256 ad8f6bcb18062794c892be02d86cb16aab2e90e49f958b89b1566cdfd5cd7878
   docs/specs/lobby-homes-a3-3.svg  sha256 74c62accf92f2117bd935b12ab5b45384b99e832d6867dc9425f4f003ea2506e
-  docs/specs/lobby-homes.yaml  sha256 d12feeca3a33d87e9fa0c92d0efac1c4e188b753d4712857e7977f4f23374e44
+  docs/specs/lobby-homes.yaml  sha256 f061a7550fe3a60cdba76b03207b90fd4d03b3544ed6f7ea8cbbb5c17033d8ff
   docs/templates/specification.md  sha256 8e6c15c9654190e417c165270b44b6f1437416f3f27ce71fa805070329166275
   docs/testing/concurrency-and-state-machines.md  sha256 9fceb319dc0a03056523d9edaefddadb4353315ae347c8fc5576dab6384acba1
   docs/testing/realistic-load.md  sha256 a7f4a1866c5c8a355fb39c84a4c9941df748221b82d5fa22f89fc328cfb60df5
@@ -208,7 +208,7 @@ files:
   go/kccanon/relay.go  sha256 d30c9e8820b1f6863f4e54d0f09b5f10d82d5b6ed73af0c5db67c9597979ebc7
   go/kccanon/seal.go  sha256 2a798e284185d7211249c37f54e611a57caf194090b1684f5baccb5ade623741
   hooks/pre-push  sha256 105f371ddf8e7f8d4be842efca0592d01cc6483f230415e5731aa850dd5382d7
-  keyclerk/__init__.py  sha256 5c2cf432b2bc12144b0f30ad61a5ff75128091ccd71295d5ec66b606aab63dbe
+  keyclerk/__init__.py  sha256 1cc16f8b1c66a3cb7dfc2972157ffded59ec96c8de83f6ba8e8378d5f8a7e87b
   keyclerk/access_paths.py  sha256 fc696e9c1070d8472a1dee680c2da92972fa6f6c75928c4bd0405fb623585e1c
   keyclerk/access_state.py  sha256 90ed60695858974cf53690759afe38e33c22310388b44874cbcb9201dde36b7f
   keyclerk/age.py  sha256 b49b54841e8446395ef64c04549b298e38d59b6d8ad28e219e8a7679c7944746
@@ -230,12 +230,12 @@ files:
   keyclerk/contract.py  sha256 4b9d2f8d6ba9e73b202460bd96ea9211fc5523ae8b868eaaef699dd8d2d04204
   keyclerk/custodian.py  sha256 b2523ab2cc9a0abc16a16befc985422d4fbb9ce551d6a02d18b74c7101fe58ce
   keyclerk/delegation.py  sha256 2a4e1d4650b4576760a62d7434bbf569a3f9928327aaba0bd08fbffa9a26d52b
-  keyclerk/desk.py  sha256 9f89fc0ac8319923d83717a1e627c423f0280be4839aa52291d99177f3efb65b
+  keyclerk/desk.py  sha256 c78856b19de0bbfc7adccf583c1b1293d710b6d180f37e5da1519289394329fe
   keyclerk/dpop.py  sha256 badaffb54c4cf07fd55c8bca6c0597fdf87b3c90b512d7cdd9510633564baa32
   keyclerk/edge.py  sha256 c79584a5836a3663d153fb420c0161477074f4da910cbb89d37a311bc0fd63d7
   keyclerk/edge_cli.py  sha256 f3e88a29b23c9ebd8d3490c736bd3815a8167476271c55c0cf8485b5cd8818c7
   keyclerk/edge_conformance.py  sha256 77990085df740f9836d561b381957a763ec81f4bc44146e0d44060fb8104897b
-  keyclerk/edge_grants.py  sha256 72f00264002f45dd34ff7175d7f650d2d0a47c210c780ee671e96432787b209d
+  keyclerk/edge_grants.py  sha256 d72002df38f04838e83ef93df638094619d97224cef2cdafa71ebd43c30d28c0
   keyclerk/edge_records.py  sha256 8a070a38b902cf014311ed8a23d9bbeb5f57c92ec37b949546aee491e6fbcc6e
   keyclerk/edge_relay.py  sha256 f732ccd7ff7505fde4215ee2f8c3821d1c9aa9720fdd12738b0236e701e4e08d
   keyclerk/edge_sealer.py  sha256 53ffac3d5ff65f5e642e7b2deb6a108b9703929675124d5076b2b0fdb949ae75
@@ -294,7 +294,7 @@ files:
   keyclerk/policy/visits.rego  sha256 7067bee61ab4de86e00899717a20ea063b4a7f54a974ef58426d17d11a16df6f
   keyclerk/policy/visits.wasm.build  sha256 abaacad3bdb373262e48a8a507afb5af6f1f7b0e9e72a331943fcbd12855ca14
   keyclerk/policy/visits_test.rego  sha256 eee6433d80f9679f1875683891192bc02ddf65a7378491151aca27b06afba5cc
-  keyclerk/policy_wasm.py  sha256 99339196b87e0bfb72e52714f62a3c446df55e3b66fa47bf0e4748d2d6947247
+  keyclerk/policy_wasm.py  sha256 352d42212910a59fde6e7f5af340d417a610ed374e68a83bbd10c55308cd85a7
   keyclerk/pools.py  sha256 23be04e711fb2e650b2c68bd2fbb7dbc9130b6274dd9af38c1e405a9e6498187
   keyclerk/qr.py  sha256 ac54f620c56a7f4168ca929bf7e17056c47805519fddb32aa00996c28d128099
   keyclerk/reconcile.py  sha256 88668a276eab8e52ba6c70ed1689544fee4a740d8ba5c7e9ec7847894b27c162
@@ -306,7 +306,7 @@ files:
   keyclerk/risk_port.py  sha256 7a31a7965108650fc589db14e8ded135d39877dbd328736680ab32baf0f403ae
   keyclerk/schema/__init__.py  sha256 f2ad59264364a7359aa450b8f3f08959534ae8af5027d1bb6f341d7124e21ec9
   keyclerk/schema/api.openapi.json  sha256 f2e547f36a76b8bbea2284dea4a3efcc906ed44f5205e4ad170d54dd8ff6f62c
-  keyclerk/schema/config.schema.json  sha256 a606a1dfc612c9c43ec6187ac8536dc8551b3fc3fb807faedb35caa412b3971e
+  keyclerk/schema/config.schema.json  sha256 6954d0681db3614e30856af4f235e58990f480082707da35655a95cac315d831
   keyclerk/schema/records.schema.json  sha256 86024f41de90adf8ac186927d31c287b5e87cdf44dc3782cae5b4fa848e4ff5c
   keyclerk/schema/trust-input.schema.json  sha256 9c00589a7c1b1a2fe2c54539f532bcd95bf3489b7ac3a85f85f72d0c76b885e4
   keyclerk/scope.py  sha256 7a4f3e26eeff38eaf4953653b9880c392fc1d6d5551908fdc02f7112aa589c60
@@ -345,7 +345,7 @@ files:
   keyclerk/visits.py  sha256 7d99afdc0fef10737c916b9b0a25263626aa00d85b5b5a927447d1aab706b42e
   keyclerk/wallet_registry.py  sha256 e12be1e9bab87329faa69d2623aa63691ef0e129600acb11dc9ae5a2388e0339
   keyclerk/witness.py  sha256 7a3618d79acd286c2e0be1c38beb42fd42d7e845c77c5dc23f4bf74536ca359c
-  pyproject.toml  sha256 3c261a4d59b5ca6391e10d78db54dddd11d64291d06f59d57599c3d846ecbec8
+  pyproject.toml  sha256 efa40eeb5fe5c677e4da896039ce552c9cd027da19bca334607f4202478d55f6
   requirements-build.txt  sha256 21b314b7ac10696eb838eb7d5a4c105f5f12c9dacbc9c770880dc49cbb2ec8d1
   requirements-ci.txt  sha256 d60b207cdee89c63239112987f89248e191aca130c151233bd8fd3758e289fea
   requirements-sbom.in  sha256 0e394d88940231c7c11bff68d4d1ee26a904ab38afa5f9c86c2d59f627612dd3
@@ -437,7 +437,7 @@ files:
   tests/test_desk_scoped.py  sha256 2c076a1e3c9256feca3507c9717b6d2eb2d82fa5adbf586b45b29cd835b84373
   tests/test_desk_store.py  sha256 12ba5ae6b214ad82086d95c7966d146a2050558671551b2c466ccf44a44ec644
   tests/test_edge_activation.py  sha256 c43305750b9230314a4b98704ca3aa1f62b21a7deb78cae0bb787431793f8f58
-  tests/test_edge_api.py  sha256 c661d661be57e65a7afc8d58d5f1aef17a7e41ff1a61f811e6e0fd3a08722752
+  tests/test_edge_api.py  sha256 4d72855051dbef47ea8e79027cbaae313f13883789cc2c083584c9837c4b35bf
   tests/test_edge_attestation.py  sha256 5a993bbca59aa6ae8acbd28b930bcfe05a6d7a27417445a95af45561a7578f15
   tests/test_edge_ceiling_after_rotation.py  sha256 44efb8f9111173e77ba6fdf89ca7ca070d404102d7461d7c80c0e514a60521c4
   tests/test_edge_cli_checks.py  sha256 4c1d9fd2f118101b32d4d4e6ff39ecb666439ce6be4ba2cce6c9858cd93e0b3d
@@ -456,7 +456,7 @@ files:
   tests/test_edge_rotation_keys.py  sha256 e0b4d4d97c41db3214aa5c23efc7403f59b852f48b752090a5bee2964f8a63c7
   tests/test_edge_sealer.py  sha256 e3cb0fbba34c3b5d2e48fddcfcd43059819682ae13c5adf7b306c683297392ac
   tests/test_edge_slice_d.py  sha256 af3ed8977e35cda5e91600ce9acc5ce63f170657e40086faac252db6c07411bd
-  tests/test_edge_spare_by_change.py  sha256 e12763c275f7e4a9ef04f5f1231fa3c27d86dd80dd0a36321399d5f1ef48994e
+  tests/test_edge_spare_by_change.py  sha256 e1d1384e473363f37829f332e857e0b5506a381119a8467d15b9c98f3edad297
   tests/test_edge_two_node_end_unlock.py  sha256 323754c1c4d9a217dd07a8e24340f31bffb03f2e959f2a82f28143e754e2dbfb
   tests/test_edge_two_nodes.py  sha256 a6630a41f50b649fa39e5db647fc932002037c6bf6ec1ecb86a850fb26faaad1
   tests/test_edges.py  sha256 7392fd57c22f231f31ddc456b14d0442a5df884a3b5fe3774705cfdf319dda6a
@@ -513,6 +513,7 @@ files:
   tests/test_person_graph.py  sha256 0c6921d7257ce5ad7d2474f9eae734ee7763f85c67f24b9d91ff63cb0d897d05
   tests/test_personkey_js.py  sha256 ebc4b4c2b53f7333886568f1901234755d0f56cda3070f7b9bc638dff2d2ca44
   tests/test_piam.py  sha256 1bde13c290e041aaf099bae6f69b710c3bed80d5c3e1528b6a30b70dfcc5e60a
+  tests/test_policy_check.py  sha256 979c8c6002228eaefdc869f7e432bd26eca7e076f673cba50ad3292df60c3531
   tests/test_pools.py  sha256 e02fdd8f736d9b0d28af861927eacc79818141a48ebabf861cdf6cb988706a1e
   tests/test_proposer_proofs.py  sha256 24e92ee47937b779902ac0efe2270fe067d0d36e30871675d476c51e208bf4cb
   tests/test_public_text_check.py  sha256 de0362440baaf951d07c15268e8e0b635b3140f660e5b1620909d90b9b3415da

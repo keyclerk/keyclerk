@@ -1476,6 +1476,13 @@
           "minLength": 1,
           "maxLength": 1024,
           "description": "where the home keeps its lobby state (manifest serial, cursor, pins); <store>/lobby-home.json otherwise"
+        },
+        "keep_closed_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "default": 90,
+          "description": "days a closed request (refused, done, withdrawn) keeps its address, fields and history; then only its reference, kind, state and dates stay"
         }
       }
     }

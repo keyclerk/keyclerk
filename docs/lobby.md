@@ -62,7 +62,28 @@ addresses until sealing.
 
 ## A home
 A home signs its manifest with its own lobby key (never its records key) and pulls every 30 seconds with jitter
-(point 18). The calls are below; the loop that runs them inside the desk is not built yet.
+(point 18). From 0.31 the desk runs this itself: give its configuration a `lobby` section
+(`keyclerk/schema/config.schema.json` describes every field).
+```yaml
+lobby:
+  url: https://lobby.example.org:8081        # the lobby's home listener, as the desk reaches it
+  home: home-a                               # this home's id at the lobby
+  lobby_key: <64 hex>                        # the lobby's public key, pinned
+  sign_key_file: /etc/keyclerk/lobby-sign.key      # this home's lobby signing key (Ed25519 seed, hex)
+  enc_key_files: [/etc/keyclerk/lobby-enc.key]     # X25519 keys, the current one first
+  data_protection_group: privacy-office      # who answers data-protection requests (the DPO); the root otherwise
+  keep_closed_days: 90                       # then a closed request keeps only its reference, kind, state and dates
+  entries:                                   # what this home offers; the desk publishes them
+    - id: private-contractors
+      group: partners                        # whose member managers decide its requests; the root otherwise
+      public: {titles: {en: Private contractor access}, wait_days: 5, ...}
+      routing: {kind: open, values: []}
+```
+The desk keeps each request beside its records (erasable, never in the change log) before it saves the pull's
+position or acknowledges it, shows it under Home, "Needs you", to the people who decide it (data-protection requests
+first, with their legal due date), and publishes every status at its next poll, again until the lobby takes it. An
+accepted access request stays open until a decider marks its access set up. A request no group or contact decides is
+flagged and seen by the root only. The calls the desk makes, for a home that runs its own:
 ```python
 from keyclerk.lobby import LobbyHome
 home = LobbyHome("home-a", lobby_signing_key, [enc_private], LOBBY_PUBLIC_HEX, "https://lobby.example.org",
@@ -89,5 +110,6 @@ A **compromised** lobby key is not rotated this way: make a new key, give its pu
 have each home replace its pin.
 
 ## Changelog
+- 2026-11-30 The desk's intake: the `lobby` section of a desk's configuration (0.31).
 - 2026-11-28 First version, with the image, the configuration and the key rollover. Budgets explained (the network
   budget raised to 60 for shared NAT) and listening on both address families.

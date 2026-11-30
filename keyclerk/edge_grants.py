@@ -114,7 +114,9 @@ def entries(doc: dict, e: dict, now: datetime, settings: dict, ceiling: dict | N
                 "public_key": k["public_key"] if k else None}
     if ceiling:
         for lease in leases(doc, e, now, horizons, first_seen):
-            hours = E.ceiling_hours(now, D._ts(lease["until"]))
+            # what the edge measures (protocol 1.4, section 5): from the lease's from to its until, not from now. Measured
+            # from now, a lease in its membership's last hours passed here and a conforming edge refused it (#53)
+            hours = E.ceiling_hours(D._ts(lease["from"]), D._ts(lease["until"]))
             d = policy_wasm.ceiling({"ceiling": ceiling, "entry": {"kind": "lease", "person": lease["person"], "roles": lease["roles"],
                                                                    "targets": [lease["target"]], "class": lease["class"], "hours": hours}})
             if d["allow"]:
