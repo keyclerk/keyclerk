@@ -340,7 +340,9 @@ failed in real browsers (a SameSite=Strict cookie is not sent when a mail app op
       data-protection request, and the leaver fan-out; the lobby carries the application and team names and the
       "team" actor.
 47. **A closed status vocabulary.** States and "who acts next" (you, the organisation, your sponsor) are enums the lobby
-    translates; the home's free text, per language, sits beside them (point 39 limits it).
+    translates; the home's free text, per language, sits beside them (point 39 limits it). Amended 2026-11-30 (review
+    L15): `answered` joins the final states, for a data-protection request or a partner report handled; `approved`
+    would read as a grant.
 
 ## Changelog
 - 2026-11-28 Draft, with its adversarial review, from the maintainer's question.
@@ -361,3 +363,8 @@ failed in real browsers (a SameSite=Strict cookie is not sent when a mail app op
 - 2026-11-28 Point 49: following a request (timeline, due dates, opt-in mail, reminders, contacts, the authority).
 - 2026-11-28 Point 50: requests routed to an application's owner team inside a home.
 - 2026-11-30 Point 50: the desk's intake and routing by entry built (#21).
+- 2026-11-30 Review of the intake (2026-11-30, findings L1 to L15): a request is kept before the
+  pull's position is saved; statuses are queued and published again until taken, with no network call under the
+  intake's lock; an accepted access request stays open until its access is set up; `answered` (point 47); closed
+  requests minimised after `keep_closed_days`; who decides follows the current settings; the address tag keyed with
+  the routing key, so a rollover keeps open requests withdrawable.

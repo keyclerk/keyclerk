@@ -30,6 +30,9 @@ COPY --from=deps /opt/venv /opt/venv
 COPY LICENSE ./
 # The engine itself is pure Python: copied, not installed, so no unpinned build tool enters the image.
 COPY keyclerk ./keyclerk
+# The compiled policies are not in the git tree: the release compiles them from source (tools/build_policy.py
+# --from-records). Refuse to build an image that could not decide: every module must be its record's and evaluate.
+RUN PYTHONPATH=/opt/keyclerk /opt/venv/bin/python -m keyclerk.policy_wasm --check
 
 USER 10001
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/opt/keyclerk PYTHONDONTWRITEBYTECODE=1 PATH=/opt/venv/bin:/usr/local/bin:/usr/bin:/bin

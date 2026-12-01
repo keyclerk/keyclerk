@@ -2602,8 +2602,12 @@ class Desk:
                         "ceiling_serial": (c or {}).get("serial"), "evidence_seq": int(st.get("evidence_seq", 0)),
                         "enrolment_key_id": E.key_id(edge_records.current(doc, e, now)["enrolment_key"]),
                         "nodes": [{"node": E.key_id(k), **{f: (st.get("nodes") or {}).get(E.key_id(k), {}).get(f)
-                                                            for f in ("last_pull", "last_report")}}
+                                                            for f in ("last_pull", "last_report", "activation")}}
                                   for k in edge_records.node_keys(edge_records.current(doc, e, now))],
+                        # a deployment's walk (#18 item 3): is a site key on record, and which node is active, and how
+                        "site_key_id": (E.key_id(edge_records.current(doc, e, now)["site_key"])
+                                        if edge_records.current(doc, e, now).get("site_key") else None),
+                        "active_node": st.get("active_node"),
                         "incidents": self.edge_store.incidents(e["edge_id"])[-20:], "dropped": st.get("last_dropped", [])[:20],
                         "dropped_at": st.get("last_dropped_at"),    # the bundle the list is from: it changes at a pull
                         "silent": bool(st.get("silent")), "unlock": bool(e.get("unlock_key")),
@@ -3467,7 +3471,7 @@ class Desk:
                 start = max(now, D._ts(m["start"])) if m.get("start") else now
                 if E.ceiling_hours(start, D._ts(m["end"])) > cap:
                     out.append(f"edge {e['edge_id']}'s ceiling allows leases of at most {cap} hours: this membership "
-                               f"reaches that edge only in its last {cap} hours (until then its lease is dropped). Ask "
+                               f"does not reach that edge: its lease runs longer, so the bundle drops it (#53). Ask "
                                "the edge's officer for a ceiling that fits, or grant a shorter membership")
         return sorted(set(out))[:20]
 

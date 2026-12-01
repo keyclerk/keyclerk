@@ -175,3 +175,55 @@ def ceiling(input_doc: dict) -> dict:
 def edge(decision: str, input_doc: dict):
     """keyclerk/policy/edge.rego: settings, admit or visit_window (decision 0014); the module an edge agent runs too."""
     return load("edge").eval(f"keyclerk/edge/{decision}", input_doc)
+
+
+# --- is every compiled policy here, and does it run (run at image build time and by tests) ---------------------------
+
+COMPILE_HINT = ("compile the policies from their sources first: python tools/fetch_opa.py && python tools/build_policy.py "
+                "--from-records (a release, its wheel and its image carry them; a git tree does not)")
+
+
+def check_compiled() -> list[str]:
+    """What is wrong with the compiled policies: a module missing, or not byte for byte the one its record names; and,
+    when all are there, whether one decision evaluates. An empty list means the engine can decide."""
+    import hashlib
+    errs = []
+    records = sorted(POLICY.glob("*.wasm.build"))
+    if not records:
+        return [f"no policy records in {POLICY}"]
+    for rec in records:
+        name = rec.name[: -len(".wasm.build")]
+        want = json.loads(rec.read_text(encoding="utf-8")).get("wasm_sha256")
+        wasm = POLICY / f"{name}.wasm"
+        if not wasm.is_file():
+            errs.append(f"{name}.wasm is missing")
+        elif hashlib.sha256(wasm.read_bytes()).hexdigest() != want:
+            errs.append(f"{name}.wasm is not the module its record names")
+    if not errs:
+        try:
+            identity("membership", {"member": {"kind": "tenant", "purpose": "daily"}, "group": {"risk": "low"},
+                                    "settings": {"privileged_needs_admin": True, "machines_in_privileged": False,
+                                                 "persona_rule": "enforce"}})
+        except Exception as e:  # noqa: BLE001 - any failure to evaluate is the finding
+            errs.append(f"a policy call failed: {type(e).__name__}: {e}")
+    return errs
+
+
+def main(argv: list[str] | None = None) -> int:
+    import sys
+    args = sys.argv[1:] if argv is None else argv
+    if args != ["--check"]:
+        print("usage: python -m keyclerk.policy_wasm --check", file=sys.stderr)
+        return 2
+    errs = check_compiled()
+    for e in errs:
+        print(f"keyclerk policies: {e}", file=sys.stderr)
+    if errs:
+        print(f"keyclerk policies: {COMPILE_HINT}", file=sys.stderr)
+        return 1
+    print("keyclerk policies: every module is its record's, and a decision evaluates")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -295,6 +295,23 @@ def test_issue_52_the_desk_warns_when_a_membership_outlasts_an_edges_ceiling(tmp
                                 "reason": "on call"})
     assert r["outcome"] in ("applied", "pending"), r
     assert any("plant-a" in w and "at most 24 hours" in w for w in r.get("warnings", [])), r
+    # #53: what the edge measures is from the lease's from to its until; in the membership's last hours too, the desk
+    # drops the lease (a conforming edge would refuse it), with the ceiling's reason
+    from keyclerk import delegation as D, edge_grants
+    from datetime import timedelta
+    doc = desk.store.load()
+    ms = [x for x in doc["memberships"] if x["group"] == "admins" and x.get("end")
+          and D.membership_status(doc, x, desk.clock()) == "active"]
+    assert ms, [x["membership_id"] for x in doc["memberships"] if x["group"] == "admins"]
+    m = min(ms, key=lambda x: D._ts(x["end"]))
+    who = (m["member"] or {}).get("anchor")
+    late = D._ts(m["end"]) - timedelta(hours=6)
+    e = next(x for x in doc["edges"] if x["edge_id"] == "plant-a")
+    ceil = {**ceiling(1), "max_lease_hours": 24}
+    got = edge_grants.entries(doc, e, late, desk.settings_for_edges() if hasattr(desk, "settings_for_edges") else
+                              {"horizons": {"low": 12, "elevated": 12, "privileged": 12}}, ceil, "assured", {})
+    mine = [x for x in got["leases"] if D.same(doc, x["person"], who)]
+    assert mine == [] and got["dropped"], got
     desk.set_ceiling(W(EVA), "plant-a", {"ceiling": E.seal_ceiling(OFFICER_KEY, ceiling(2))})   # 120 days: it fits
     r = desk.propose(W(OWNER), {"action": "add_member", "group": "admins", "anchor": "idp:91d0-bert", "days": 30,
                                 "reason": "on call"})

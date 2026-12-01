@@ -3,6 +3,21 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.31.3 (2026-11-30)
+- `GET /edges` shows whether a site key is on record (`site_key_id`), which node is active (`active_node`), and how
+  each node became active (`activation`, without the promotion statement): a takeover by break-glass promotion is
+  visible to the officer, not only as an incident.
+- A bundle judged a membership's lease against the edge's ceiling from now to its end, while the edge judges it from
+  its `from` to its `until` (edge protocol 1.4, section 5). Under a ceiling shorter than the membership, the desk sent
+  the lease in the membership's last hours and a conforming edge refused it. The desk now measures as the edge does and
+  lists the lease as dropped, with the ceiling's reason; the grant-time warning no longer promises those last hours.
+  Such a membership still does not reach the edge: give the edge a ceiling longer than its memberships until rolling
+  leases (#53) land in 0.32.0.
+- An image built from a git tree without the compiled policies now fails to build, saying how to compile them,
+  instead of failing at its first policy call: the Containerfile runs `python -m keyclerk.policy_wasm --check`, which
+  checks every module against its record and evaluates one decision. Found by a deployment that built 0.31.0's image
+  from source; the released wheel and image carry the policies.
+
 ## 0.31.2 (2026-11-30)
 - The release is published again as 0.31.2: the release runs of 0.31.0 and 0.31.1 did not start (the provenance
   workflow and the actions it calls were not yet allowed), so nothing of either reached PyPI or GitHub releases.
