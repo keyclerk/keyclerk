@@ -4,6 +4,7 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
+- 0.31.4: the release image is reproducible again (0.31.3 has no image).
 - 0.31.3: the desk judges a lease against an edge's ceiling as the edge does (#53); the edges view shows the
   site key and the active node; an image build checks its compiled policies.
 - 0.31.2 (0.31.0 and 0.31.1 were tagged but never released): people and the desk's first UX pass: engagements with their details checked by the checking signer, one

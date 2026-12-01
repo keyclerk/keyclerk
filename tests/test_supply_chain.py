@@ -36,6 +36,20 @@ def test_the_image_installs_with_hashes_only():
     assert all(f.split()[1] == "${BASE}" for f in re.findall(r"^FROM .*$", cf, re.M))   # a daily rebuild may move it)
 
 
+def test_no_python_run_in_the_image_build_writes_bytecode():
+    """A .pyc marshals sets in hash-seed order, so a python run during the build writes different bytes each time and
+    the image is no longer reproducible (0.31.3's release image): every stage that runs python sets
+    PYTHONDONTWRITEBYTECODE before it."""
+    cf = (ROOT / "Containerfile").read_text(encoding="utf-8")
+    for stage in re.split(r"^FROM ", cf, flags=re.M)[1:]:
+        joined = re.sub(r"\\\n", " ", stage)                                   # continuation lines joined
+        safe = False
+        for ln in (x for x in joined.splitlines() if x.startswith(("ENV ", "RUN "))):
+            safe = safe or (ln.startswith("ENV ") and "PYTHONDONTWRITEBYTECODE=1" in ln)
+            if ln.startswith("RUN ") and re.search(r"\bpython3?\b", ln):
+                assert safe or " -B " in ln, ln
+
+
 def test_vendored_browser_code_is_the_file_its_record_names():
     """The desk serves its own copy of third-party browser code (the CSP allows only 'self'); each file matches the
     digest recorded when it was taken from the registry, with the registry's integrity value beside it."""

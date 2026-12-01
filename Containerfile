@@ -19,6 +19,9 @@ LABEL org.opencontainers.image.source="https://github.com/keyclerk/keyclerk" \
       org.opencontainers.image.licenses="EUPL-1.2" \
       org.opencontainers.image.base.name="${BASE}"
 WORKDIR /opt/keyclerk
+# No bytecode in this stage either: a .pyc marshals sets in hash-seed order, so a build-time python run would write
+# different bytes on every build (0.31.3's image failed its reproducibility check on exactly that).
+ENV PYTHONDONTWRITEBYTECODE=1
 # The emSign roots certifi dropped after the eMudhra key incident leave the trust store (tools/distrust_cas.sh).
 COPY tools/distrust_cas.sh /tmp/
 # The user is written, not added: useradd dates /etc/shadow, which would change the digest from day to day.
@@ -32,7 +35,7 @@ COPY LICENSE ./
 COPY keyclerk ./keyclerk
 # The compiled policies are not in the git tree: the release compiles them from source (tools/build_policy.py
 # --from-records). Refuse to build an image that could not decide: every module must be its record's and evaluate.
-RUN PYTHONPATH=/opt/keyclerk /opt/venv/bin/python -m keyclerk.policy_wasm --check
+RUN PYTHONPATH=/opt/keyclerk /opt/venv/bin/python -B -m keyclerk.policy_wasm --check
 
 USER 10001
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/opt/keyclerk PYTHONDONTWRITEBYTECODE=1 PATH=/opt/venv/bin:/usr/local/bin:/usr/bin:/bin
