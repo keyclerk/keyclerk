@@ -3,6 +3,11 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.31.4 (2026-12-01)
+- The release image is reproducible again: the image's build-time policy check (0.31.3) wrote Python bytecode,
+  whose bytes differ from build to build, so the 0.31.3 image failed its reproducibility check and was not
+  published. 0.31.3 is on GitHub without an image or a PyPI package; use 0.31.4.
+
 ## 0.31.3 (2026-11-30)
 - `GET /edges` shows whether a site key is on record (`site_key_id`), which node is active (`active_node`), and how
   each node became active (`activation`, without the promotion statement): a takeover by break-glass promotion is
