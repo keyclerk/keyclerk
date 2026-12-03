@@ -30,7 +30,9 @@ from keyclerk.store import refs_of
 KIND_BOUND = {"groups": 20_000, "catalogue": 20_000, "sod": 2_000, "delegations": 50_000, "admin_revocations": 200_000,
               "approvers": 20_000, "places": 20_000, "zones": 20_000, "org_units": 20_000, "situations": 20_000,
               "surge_packages": 2_000, "surge_grants": 20_000, "suspensions": 100_000, "edges": 20_000,
-              "person_keys": 200_000, "edge_rotations": 20_000, "edge_visit_leases": 20_000,
+              "person_keys": 200_000, "edge_rotations": 20_000, "edge_node_ends": 20_000, "activations": 200_000, "invitations": 200_000, "invitation_approvals": 200_000,
+              "invitation_redemptions": 200_000, "edge_visit_leases": 20_000,
+              "engagement_renewals": 200_000, "sponsor_deputies": 20_000,                  # decision 0043
               "approval_proofs": 500_000, "proposal_proofs": 500_000}
 BOUND = 0.2                                    # of the memberships: a larger working set is judged in full
 
@@ -203,7 +205,9 @@ def working_doc(ix: StoreIx, reach: set[str], revision: int | None) -> dict:
         if kind not in doc and kind in R.KINDS and kind not in R.OPTIONAL:
             doc[kind] = []
     doc.setdefault("suspensions", [])
-    for kind in ("engagements", "engagement_confirmations"):    # review R12: N59 resolves an engagement a reached
+    for kind in ("engagements", "engagement_confirmations",     # review R12: N59 resolves an engagement a reached
+                 "activations", "invitation_redemptions",
+                 "engagement_renewals", "sponsor_deputies"):            # 0043: who renews, and which renewals came before                                # slice 1b: an invitation's acceptance bounds it too
         recs = [r for _, r in view.scan(kind)]                  # record names; one per person, so they stay small
         if recs:
             doc[kind] = recs

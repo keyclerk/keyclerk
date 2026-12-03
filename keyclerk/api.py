@@ -83,12 +83,14 @@ ROUTES = [
     ("GET", "/engagements/migration", lambda d, w, p, b: d.migration(w)),        # decision 0038 point 26
     # issue #21: requests taken in from the lobby (decision 0036), for the people who decide them
     ("GET", "/lobby/requests", lambda d, w, p, b: d.lobby_requests(w)),
+    ("GET", "/invitations/{id}/code", lambda d, w, p, b: d.invitation_code(w, p["id"])),   # decision 0042: once
     ("POST", "/lobby/requests/{reference}/open", lambda d, w, p, b: d.lobby_open(w, p["reference"])),
     ("POST", "/lobby/requests/{reference}/decide", lambda d, w, p, b: d.lobby_decide(w, p["reference"], b)),
     # decision 0014: what a person and an edge's officer do
     ("GET", "/me/keys", lambda d, w, p, b: d.my_keys(w)),
     ("GET", "/me/seats", lambda d, w, p, b: d.my_seats(w)),                     # decision 0035 D3: a holder's own
-    ("GET", "/me/leases", lambda d, w, p, b: d.my_leases(w)),                   # issue #24: a holder's own leases
+    ("GET", "/me/leases", lambda d, w, p, b: d.my_leases(w)),
+    ("GET", "/me/reviews", lambda d, w, p, b: d.my_reviews(w)),                 # decision 0043: deputies, renewals due                   # issue #24: a holder's own leases
     ("GET", "/relay", lambda d, w, p, b: d.relay_list(w)),
     ("POST", "/relay/{relay_id}/take", lambda d, w, p, b: d.relay_take(w, p["relay_id"])),
     ("POST", "/relay/{relay_id}/confirm", lambda d, w, p, b: d.relay_confirm(w, p["relay_id"])),
@@ -361,7 +363,7 @@ def handler(desk: Desk, auth, allowed_hosts: set[str], api_clients: tuple[str, .
                     hdr = (self.headers.get("KeyClerk-Edge") or "").split(";")
                     who, browser = {"edge": eid, "node": _edge.key_id(node), "request": (hdr[1], hdr[2]),
                                     "quote": (self.headers.get("KeyClerk-Quote") or None)}, False
-                    ended = desk.edge_ended(eid)
+                    ended = desk.edge_ended(eid, who["node"])   # the edge, or this node alone (0041)
                     if ended is not None:                    # told once it is over: revocation, not an outage
                         return self._json(410, ended)
                 else:

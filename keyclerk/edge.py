@@ -131,6 +131,20 @@ def start_time(wall: datetime, signed_at: datetime | None, boot_at_signed: float
     return min(wall, signed_at + timedelta(seconds=boot - boot_at_signed))
 
 
+def roll_window(hours: int, now: datetime, start: datetime | None = None,
+                end: datetime | None = None) -> tuple[datetime, datetime]:
+    """A rolling lease's window under a ceiling with `rolling` (edge protocol 1.8, #53): of `hours`, moved
+    in steps of half of it on a grid from the epoch, so every cut between two ticks gives the same window and every
+    signer node the same one, without state. The tick is taken at now minus SKEW, so an edge a little behind sees the
+    window started; the window never starts before `start` nor ends after `end`, and spans at most `hours`."""
+    step = max(1, hours * 3600 // 2)
+    t = int((now - timedelta(seconds=SKEW)).timestamp())
+    tick = datetime.fromtimestamp(t - t % step, tz=timezone.utc)
+    frm = max(start, tick) if start is not None else tick
+    until = frm + timedelta(hours=hours)
+    return frm, (min(until, end) if end is not None else until)
+
+
 def ceiling_hours(start: datetime, end: datetime) -> int:
     """The hours the ceiling policy judges a span by: whole hours rounded up, at least one (edge protocol 1.4). Rounded
     down, a lease of 8 hours 59 minutes passed a ceiling of 8 hours."""
@@ -465,7 +479,11 @@ CEILING_KEYS = {"format", "key_id", "edge", "serial", "persons", "roles", "targe
                 "max_offline_hours", "profile", "remote_reach", "ports", "signed_at"}
 
 
-CEILING_OPTIONAL = {"unlock"}                       # edge protocol 1.7: phoned unlock, denied without it
+CEILING_OPTIONAL = {"unlock",                       # edge protocol 1.7: phoned unlock, denied without it
+                    "rolling",                      # 1.8 (#53): leases roll in windows of max_lease_hours
+                    "bindings"}                     # 1.9 (0041): a person's username and keys, bound by the officer
+PERSON_KEY_FP = "kc-person-key-v1"
+FP = re.compile(r"[0-9a-f]{32}")
 UNLOCK_RULE_KEYS = {"persons", "roles", "targets", "max_minutes", "basic"}
 
 
@@ -488,7 +506,8 @@ def check_ceiling(edge_id: str, officer_hex: str, sealed, floor: int = 0) -> tup
             return ["the ceiling is not signed with the edge officer's key"], None
         return [f"the ceiling: {e}"], None
     if not CEILING_KEYS <= set(ceiling) <= CEILING_KEYS | CEILING_OPTIONAL:
-        return [f"a ceiling has exactly {', '.join(sorted(CEILING_KEYS))}, and optionally unlock"], None
+        return [f"a ceiling has exactly {', '.join(sorted(CEILING_KEYS))}, and optionally "
+                f"{', '.join(sorted(CEILING_OPTIONAL))}"], None
     errs = []
     if ceiling["edge"] != edge_id:
         errs.append("the ceiling names another edge")
@@ -516,7 +535,54 @@ def check_ceiling(edge_id: str, officer_hex: str, sealed, floor: int = 0) -> tup
         errs.append("signed_at: a UTC time like 2026-10-23T10:00:00Z")
     if "unlock" in ceiling:
         errs += unlock_rule_errors(ceiling["unlock"])
+    if "rolling" in ceiling and ceiling["rolling"] is not True:
+        errs.append("rolling: true, or absent")
+    elif ceiling.get("rolling") and isinstance(ceiling["max_lease_hours"], int) and ceiling["max_lease_hours"] < 1:
+        errs.append("rolling needs max_lease_hours of at least 1: no window fits in 0")
+    if "bindings" in ceiling:
+        errs += binding_errors(ceiling["bindings"], ceiling["persons"])
     return errs, (ceiling if not errs else None)
+
+
+def person_key_fingerprint(public_key, ssh_key) -> str | None:
+    """What an officer binds a person key by (0041 point 4): computed from the key material the edge installs, the
+    relay key and the SSH key's type and body, so it can be compared out of band; None without a relay key."""
+    if not isinstance(public_key, str) or not public_key:
+        return None
+    body = " ".join(ssh_key.split()[:2]) if isinstance(ssh_key, str) else ""
+    return sha256("|".join((PERSON_KEY_FP, public_key, body)).encode("utf-8"))[:32]
+
+
+def binding_errors(b, persons) -> list[str]:
+    """A ceiling's bindings (1.9, 0041 point 4): {anchor: {username?, keys?}}, each anchor one the ceiling names."""
+    if not isinstance(b, dict) or len(b) > 500:
+        return ["bindings: {anchor: {username?, keys?}}, at most 500"]
+    errs = []
+    for a, v in b.items():
+        if not (isinstance(persons, list) and a in persons):
+            errs.append(f"bindings.{str(a)[:64]}: not a person this ceiling names")
+            continue
+        if not isinstance(v, dict) or not v or set(v) - {"username", "keys"}:
+            errs.append(f"bindings.{a}: username, keys, or both")
+            continue
+        if "username" in v and not (isinstance(v["username"], str) and 0 < len(v["username"]) <= 256):
+            errs.append(f"bindings.{a}.username: 1 to 256 characters")
+        if "keys" in v and not (isinstance(v["keys"], list) and 1 <= len(v["keys"]) <= 4
+                                and all(isinstance(k, str) and FP.fullmatch(k) for k in v["keys"])):
+            errs.append(f"bindings.{a}.keys: 1 to 4 person key fingerprints, 32 lower-case hex")
+    return errs
+
+
+def binding_refusal(ceiling: dict | None, x: dict) -> str | None:
+    """Why a lease or visit lease breaks its person's binding, or None (0041 point 4)."""
+    b = ((ceiling or {}).get("bindings") or {}).get(x.get("person"))
+    if not b:
+        return None
+    if "username" in b and x.get("username") != b["username"]:
+        return "another username than the officer bound"
+    if "keys" in b and person_key_fingerprint(x.get("public_key"), x.get("ssh_key")) not in b["keys"]:
+        return "a person key the officer did not bind"
+    return None
 
 
 def unlock_rule_errors(u) -> list[str]:
@@ -545,6 +611,7 @@ def sign_release(key: Ed25519PrivateKey, modules: dict[str, str]) -> dict:
 # --- bundles ------------------------------------------------------------------------------------------------------
 
 HEX64 = re.compile(r"[0-9a-f]{64}")
+HEX16 = re.compile(r"[0-9a-f]{16}")              # an enrolment key id (key_id)
 
 
 def module_refs(modules: dict[str, bytes]) -> dict:
@@ -566,7 +633,8 @@ def verify_module(raw: bytes, expected_sha256: str) -> list[str]:
 def build_bundle(edge_id: str, serial: int, issued: datetime, horizons: dict, leases: list[dict], visit_leases: list[dict],
                  revoked: list[str], ceiling: dict | None, policy: dict, key: Ed25519PrivateKey,
                  governed_roles: list[str] | None = None, records_head: dict | None = None,
-                 dropped: list[dict] | None = None, unlock_limits: dict | None = None) -> dict:
+                 dropped: list[dict] | None = None, unlock_limits: dict | None = None,
+                 active: dict | None = None) -> dict:
     """One sealed bundle. The newest bundle is complete: whatever an edge holds that is not in it has ended.
     leases: [{lease_id, person, username, email, key_id, target, role, class, from, until, max_session_hours}];
     visit_leases: [{lease_id, person, username, ssh_key, targets, role, from, until}];
@@ -578,7 +646,9 @@ def build_bundle(edge_id: str, serial: int, issued: datetime, horizons: dict, le
     echoes in its report (edges as weak witnesses); None leaves the member out;
     dropped (edge protocol 1.6): [{lease_id | None, why [text]}], what the signer left out of this bundle and why, so
     an edge can say why it holds no lease (a lease_id of None is a reason for the whole edge); bounded by
-    bundle_dropped; None leaves the member out. It informs, it never grants."""
+    bundle_dropped; None leaves the member out. It informs, it never grants.
+    active (edge protocol 1.9, 0041): {node_key, since}, the node of a two-node edge the desk recorded as active; a node
+    not named takes no new lease. None leaves the member out (nothing is fenced)."""
     missing = sorted({x["class"] for x in leases} - set(horizons))
     if missing:                                             # a class without a horizon: refused at build time, never live anyway
         raise ValueError(f"leases of a class without a horizon: {', '.join(missing)}")
@@ -588,6 +658,8 @@ def build_bundle(edge_id: str, serial: int, issued: datetime, horizons: dict, le
         body["governed_roles"] = [{"displayName": r} for r in sorted(set(governed_roles))]
     if records_head is not None:
         body["records_head"] = records_head
+    if active is not None:
+        body["active"] = {"node_key": active["node_key"], "since": active["since"]}
     if dropped is not None:
         body["dropped"] = bundle_dropped(dropped)
     if unlock_limits is not None:                       # edge protocol 1.7: edge.rego's phoned-unlock limits
@@ -694,6 +766,8 @@ def _bundle_shape(b: dict) -> list[str]:
                 continue
             try:
                 _ts(x.get("from")), _ts(x.get("until"))
+                if kind == "leases" and "ends" in x:      # 1.8: a rolling lease's membership end
+                    _ts(x["ends"])
             except ValueError as e:
                 errs.append(f"{x['lease_id']}: {e}")
             if kind == "leases" and not (isinstance(x.get("class"), str) and isinstance(x.get("target"), str)
@@ -717,6 +791,16 @@ def _bundle_shape(b: dict) -> list[str]:
         errs += dropped_errors(b["dropped"])
     if "unlock_limits" in b:                            # edge protocol 1.7; null is refused, never read as absent
         errs += unlock_limits_errors(b["unlock_limits"])
+    if "active" in b:                                   # 1.9 (0041): the node the desk recorded as active
+        a = b["active"]
+        if not (isinstance(a, dict) and set(a) == {"node_key", "since"} and isinstance(a["node_key"], str)
+                and HEX16.fullmatch(a["node_key"])):
+            errs.append("active: {node_key (an enrolment key id), since}")
+        else:
+            try:
+                _ts(a["since"])
+            except ValueError as e:
+                errs.append(f"active.since: {e}")
     return errs
 
 
@@ -777,6 +861,12 @@ def _verify_bundle(b: dict, pins: dict, state: dict, now: datetime, ceiling_chec
             if not d["allow"]:
                 refused.append(x["lease_id"])
                 continue
+        if "ends" in x and _ts(x["until"]) > _ts(x["ends"]):     # 1.8: a window never passes its membership's end
+            refused.append(x["lease_id"])
+            continue
+        if binding_refusal(doc, x):                        # 1.9: the officer's binding of the person's sign-in
+            refused.append(x["lease_id"])
+            continue
         if x["class"] not in b["horizons"]:                 # no horizon: never live (an edge applies no lease it cannot bound)
             continue
         horizon = min(int(b["horizons"][x["class"]]), cap)         # the ceiling narrows offline validity
@@ -790,9 +880,17 @@ def _verify_bundle(b: dict, pins: dict, state: dict, now: datetime, ceiling_chec
             if not d["allow"]:
                 refused.append(x["lease_id"])
                 continue
+        if binding_refusal(doc, x):
+            refused.append(x["lease_id"])
+            continue
         if _ts(x["from"]) <= now < _ts(x["until"]) and x["lease_id"] not in b["revoked"]:
             visits.append(x)
+    own = pins.get("node_key")                              # 1.9: this node's enrolment key id, on a two-node edge
+    standby = bool("active" in b and own and b["active"]["node_key"] != own)
+    if standby:                                             # fenced: no new lease; what it applied runs to its until
+        live, visits = [], []
     return [], {"leases": live, "visit_leases": visits, "revoked": b["revoked"], "refused_by_ceiling": refused,
+                "standby": standby, "active": b.get("active"),
                 "governed_roles": [x["displayName"] for x in b["governed_roles"]] if "governed_roles" in b else None,
                 "records_head": b.get("records_head"),
                 "dropped": b.get("dropped", []),          # 1.6: why the signer left a lease out; informs, never grants

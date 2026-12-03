@@ -23,7 +23,7 @@ FULL_KINDS = {"places": "places", "zones": "places", "org_units": "places", "sit
               "head": "head"}
 REASONS = ("head", "places", "situations", "sod", "catalogue", "group_tree", "schema", "root", "bound", "unknown",
            "forced", "config", "seats")   # the metric's reason label values (keyclerk.metrics.VALUES)
-EDGE_KINDS = ("edges", "person_keys", "edge_rotations", "edge_visit_leases")
+EDGE_KINDS = ("edges", "person_keys", "edge_rotations", "edge_node_ends", "edge_visit_leases")
 SEAT_KINDS = ("seat_pools", "pool_deputies", "pool_confirmations")   # decision 0035 D3
 VISIT_KINDS = ("visits", "visit_events", "badges")
 EXCLUSION_READS = ("memberships", "edge_visit_leases", "edges", "admin_revocations", "groups", "edge_exclusions")
@@ -100,7 +100,8 @@ def covered(subject: str, reach: set[str]) -> bool:
 
 SMALL_KINDS = ("groups", "catalogue", "sod", "delegations", "admin_revocations", "approvers", "places", "zones",
                "org_units", "situations", "surge_packages", "surge_grants", "suspensions", "edges", "person_keys",
-               "edge_rotations", "edge_visit_leases", "visits", "visit_events", "badges", *SEAT_KINDS)
+               "edge_rotations", "edge_node_ends", "edge_visit_leases", "visits", "visit_events", "badges",
+               *SEAT_KINDS)
 
 
 def norm(v):

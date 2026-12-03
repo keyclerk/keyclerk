@@ -1260,6 +1260,8 @@ def check(doc: dict, memberships: set[str] | None = None, sod: set[str] | None =
               for r in doc.get(kind, [])}                                 # decision 0014: end_edge_record
     from keyclerk import seats
     known |= seats.known_ids(doc)                                         # decision 0035 D3: pools and their deputies
+    known |= {i["invitation_id"] for i in doc.get("invitations", [])}    # decision 0042: an invitation cancelled
+    known |= {x["deputy_id"] for x in doc.get("sponsor_deputies", [])}   # decision 0043: a deputy ended
     errs += seats.check(doc)
     from keyclerk import engagements
     errs += engagements.kind_errors(doc)                                  # decision 0038 point 5

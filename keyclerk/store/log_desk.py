@@ -318,12 +318,25 @@ class LogStore(DeskFiles):
         details = []
         for op in ops:
             if op["op"] == "put" and op["kind"] == "engagements":
-                d = self.store.side_get("engagement_details", op["key"])
-                if d is not None and G.digest(d) == op["record"].get("digest"):
+                dig = op["record"].get("digest")
+                for key in (op["key"], G.staged_key(op["key"], str(dig))):   # an early end waits staged (R16)
+                    d = self.store.side_get("engagement_details", key)
+                    if d is not None and G.digest(d) == dig:
+                        details.append(d)
+                        break
+            elif op["op"] == "put" and op["kind"] == "invitations":       # decision 0042: the staged details it names
+                r = op["record"]
+                d = self.store.side_get("engagement_details", G.staged_key(str(r.get("engagement")), str(r.get("details"))))
+                if d is not None and G.digest(d) == r.get("details"):
                     details.append(d)
-        try:
-            answer = self._signer.propose(self.follower.base(), change, tokens, rows or None, details=details or None)
+        secrets_, self.secrets_next = getattr(self, "secrets_next", None), None   # 0042: the link and code, handed
+        try:                                                                      # over once, kept nowhere here
+            answer = self._signer.propose(self.follower.base(), change, tokens, rows or None, details=details or None,
+                                          **({"secrets": secrets_} if secrets_ else {}))
         except SignerRefused as e:
+            G.drop_staged(self, [op["record"] for op in ops if op["op"] == "put" and op["kind"] == "engagements"
+                                 and (self.store.get("engagements", op["key"]) or {}).get("digest")
+                                 != op["record"].get("digest")])   # nothing signed (R18); what the log vouches stays
             if str(e).startswith("stale"):           # another writer, or a link this desk has not followed yet
                 try:
                     self.refresh()
@@ -426,6 +439,12 @@ class LogStore(DeskFiles):
                 changed = self._write_visits(doc)
                 return self.note({**entry, "visits": changed})
             entry = {**entry, "change_id": entry.get("change_id") or "C-" + secrets.token_hex(6)}
+            actor = entry.get("actor")
+            if isinstance(actor, str) and A.is_person(actor) and not A.is_internal(actor):   # 0042: a person the
+                hit = self.store.side_get("anchor_idp", A.idp_key(actor))                     # change brings in
+                row = next((r for r in rows if r.get("idp") == actor), None)
+                if hit is not None or row is not None:
+                    entry = {**entry, "actor": hit["anchor"] if hit is not None else row["anchor"]}
             kept = _without_visitors({k: entry[k] for k in LINK_ENTRY if k in entry})    # visits by id only
             answer = self._propose(ops, tokens, rows, kept)
             changed = self._write_visits(doc)

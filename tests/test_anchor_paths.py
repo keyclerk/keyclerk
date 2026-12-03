@@ -22,6 +22,8 @@ NOT_ANCHORS = {
     "edges.officer_key": "the officer's public key, not a person's anchor",
     "edge_rotations.officer_key": "the officer's public key, not a person's anchor",
     "situations.review_by": "a time (when the situation is reviewed), not an anchor",
+    "invitation_approvals.accept_by": "a time (an invitation's deadline, decision 0042), not an anchor",
+    "sponsor_deputies.deputy_id": "the id of a sponsor's deputy appointment (decision 0043), not an anchor",
     "places.hosts[]": "machine host names at a place (graph.py maps hosts to places for access paths), not people",
     "visits.delegation.contact": "free text naming a visiting delegation's contact: personal data in the erasable visit "
                                  "side record, stripped with the other free text (decision 0028 point 7), not an anchor",

@@ -17,8 +17,17 @@ the officer and each node of the edge cosign one statement. `show` prints what a
     cosign FILE --key KEY              sign a statement (a document, or one others signed) over its bytes; prints the
                                        multi-signed object, and what it says on stderr
     ceiling --edge E --serial N [--persons A ...] [--roles G ...] --targets T ... [--classes C ...]
-            [--max-lease-hours H (24)] [--max-offline-hours H] [--profile assured|basic] [--ports P ...]
-                                       a ceiling document for the officer to seal
+            [--max-lease-hours H (24)] [--rolling] [--max-offline-hours H] [--profile assured|basic] [--ports P ...]
+                                       a ceiling document for the officer to seal; --rolling (edge protocol 1.8): leases
+                                       roll in windows of H hours instead of being dropped (the agent must be on 1.8)
+            [--bind-user ANCHOR=NAME ...] [--bind-key ANCHOR=FINGERPRINT ...]
+                                       1.9 (0041): bind a person's bastion username and person keys; an edge refuses a
+                                       lease with others (every node on 1.9 first)
+    fingerprint --public-key B64 [--ssh-key "ssh-... AAAA..."]
+                                       a person key's fingerprint, to compare with the person out of band before binding
+    end-node-change --edge E --node-key ID [--reason TEXT]
+                                       the end_edge_node change (0041): one node stops and wipes; the security officer
+                                       completes it
     seal FILE --key KEY                the officer seals a ceiling document (kc-edge-ceiling-v2); what it says on stderr
     enrol-change STATEMENT --profile assured|basic --target TARGET:ROLE:ENTITLEMENT[:HOURS] ...
                  [--custodians A ...] [--unlock-approvers A ...] [--site-key HEX] [--tpm FILE] [--node2-tpm FILE]
@@ -153,16 +162,36 @@ def _ceiling_check(doc, entry):
     return policy_wasm.ceiling({"ceiling": doc, "entry": entry})
 
 
-def _ceiling_warnings(persons: list, roles: list, classes: list, max_lease_hours: int) -> list[str]:
+def _ceiling_warnings(persons: list, roles: list, classes: list, max_lease_hours: int,
+                      rolling: bool = False) -> list[str]:
     """What a ceiling as asked will quietly not do (issues 51, 52): said before the officer seals it."""
     out = []
     if not persons:
         out.append("no --persons: this ceiling admits nobody by name" + (
             f"; only leases by role ({', '.join(roles)}) of class {', '.join(classes) or 'none'}" if roles else
             ", and with no --roles it admits no one at all"))
-    if max_lease_hours < 24:
+    if max_lease_hours < 24 and not rolling:
         out.append(f"--max-lease-hours {max_lease_hours}: memberships are granted in whole days, so a day-long lease is "
-                   f"dropped (\"longer than the ceiling's longest lease\") until its last {max_lease_hours} hours")
+                   f"dropped (\"longer than the ceiling's longest lease\") until its last {max_lease_hours} hours; "
+                   "--rolling carries it in windows instead (agents on edge protocol 1.8)")
+    if rolling:
+        out.append(f"--rolling: an edge cut off from the desk keeps a lease for at least {max_lease_hours / 2:g} hours "
+                   "less five minutes; an agent before edge protocol 1.8 refuses this ceiling")
+    return out
+
+
+def _bindings(users: list[str], keys: list[str]) -> dict:
+    """--bind-user and --bind-key as a ceiling's bindings (0041 point 4)."""
+    out: dict = {}
+    for item, field in [(x, "username") for x in users] + [(x, "keys") for x in keys]:
+        anchor, sep, value = item.partition("=")
+        if not sep or not anchor or not value:
+            raise SystemExit(f"--bind-{'user' if field == 'username' else 'key'}: ANCHOR=VALUE, not {item!r}")
+        b = out.setdefault(anchor, {})
+        if field == "username":
+            b["username"] = value
+        else:
+            b.setdefault("keys", []).append(value.lower())
     return out
 
 
@@ -233,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--classes", nargs="*", default=["low"])
     s.add_argument("--max-lease-hours", type=int, default=24,
                    help="the longest lease the edge takes, in hours (24: memberships are granted in whole days)")
+    s.add_argument("--rolling", action="store_true",
+                   help="edge protocol 1.8 (#53): leases roll in windows of --max-lease-hours")
     s.add_argument("--max-offline-hours", type=int, default=24)
     s.add_argument("--profile", default="basic", choices=("assured", "basic"))
     s.add_argument("--remote-reach", default="off", choices=("off", "tunnel", "netbird"))
@@ -243,6 +274,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--unlock-roles", nargs="*", default=[])
     s.add_argument("--unlock-max-minutes", type=int, default=30)
     s.add_argument("--unlock-basic", action="store_true", help="let a basic edge take phoned unlocks too")
+    s.add_argument("--bind-user", action="append", default=[], metavar="ANCHOR=NAME",
+                   help="1.9 (0041): the bastion username an edge accepts for this person")
+    s.add_argument("--bind-key", action="append", default=[], metavar="ANCHOR=FINGERPRINT",
+                   help="1.9 (0041): a person key fingerprint an edge accepts for this person (up to 4)")
+    s = sub.add_parser("fingerprint", help="0041: a person key's fingerprint, to compare out of band")
+    s.add_argument("--public-key", required=True)
+    s.add_argument("--ssh-key", default=None)
+    s = sub.add_parser("end-node-change", help="0041: the end_edge_node change for one node of a two-node edge")
+    s.add_argument("--edge", required=True)
+    s.add_argument("--node-key", required=True)
+    s.add_argument("--reason", default=None)
     s = sub.add_parser("request")
     for k in ("--key", "--edge", "--method", "--path"):
         s.add_argument(k, required=True)
@@ -355,14 +397,25 @@ def main(argv: list[str] | None = None) -> int:
         _out(ER.site_statement(a.purpose, a.edge, a.site_key, a.node_key, now, a.reason,
                                now + timedelta(hours=a.hours) if a.purpose == "promotion" else None))
     elif a.cmd == "ceiling":
-        for why in _ceiling_warnings(a.persons, a.roles, a.classes, a.max_lease_hours):
+        for why in _ceiling_warnings(a.persons, a.roles, a.classes, a.max_lease_hours, a.rolling):
             print(f"warning: {why}", file=sys.stderr)
         _out({"format": E.CEILING_FORMAT, "edge": a.edge, "serial": a.serial, "persons": a.persons, "roles": a.roles,
               "targets": a.targets, "classes": a.classes, "max_lease_hours": a.max_lease_hours,
               "max_offline_hours": a.max_offline_hours, "profile": a.profile, "remote_reach": a.remote_reach,
               "ports": a.ports, "signed_at": datetime.now(timezone.utc).strftime(E.ISO),
+              **({"rolling": True} if a.rolling else {}),
+              **({"bindings": _bindings(a.bind_user, a.bind_key)} if a.bind_user or a.bind_key else {}),
               **({"unlock": {"persons": a.unlock_persons, "roles": a.unlock_roles, "targets": a.unlock_targets,
                              "max_minutes": a.unlock_max_minutes, "basic": a.unlock_basic}} if a.unlock_targets else {})})
+    elif a.cmd == "fingerprint":
+        fp = E.person_key_fingerprint(a.public_key, a.ssh_key)
+        if fp is None:
+            print("a person key's public key is needed", file=sys.stderr)
+            return 2
+        print(fp)
+    elif a.cmd == "end-node-change":
+        _out({"action": "end_edge_node", "edge_id": a.edge, "node_key": a.node_key.lower(),
+              **({"reason": a.reason} if a.reason else {})})
     elif a.cmd == "request":
         body = Path(a.body).read_bytes() if a.body else b""
         _out(E.sign_request(_key(a.key), a.edge, a.method, a.path, body))

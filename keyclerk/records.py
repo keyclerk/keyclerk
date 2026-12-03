@@ -30,10 +30,15 @@ KINDS = {"grants": "grant_id", "revocations": "grant_id", "leases": "lease_id", 
          "approvers": "approver_id",                                                                 # decision 0008
          "engagements": "engagement_id",                                                             # decision 0038
          "engagement_confirmations": "confirm_id",                                     # 0038 point 26: a migrated one
+         "activations": "activation_id",                                       # 0038 slice 1b: an invitation accepted
+         "invitations": "invitation_id", "invitation_approvals": "approval_id",   # decision 0042: from the lobby
+         "invitation_redemptions": "redemption_id",
+         "engagement_renewals": "renewal_id", "sponsor_deputies": "deputy_id",          # decision 0043
          "visits": "visit_id", "visit_events": "event_id", "badges": "badge_id",                      # decision 0009
          "accounts": "anchor",                                                                        # decision 0028
          "edges": "edge_id", "person_keys": "key_id", "edge_visit_leases": "lease_id",                 # decision 0014
          "edge_rotations": "rotation_id", "review_decisions": "decision_id",                          # 0.29, #42
+         "edge_node_ends": "end_id",                                       # 0041: one node of an edge ended alone
          "edge_exclusions": "exclusion_id",                                                             # 0.29
          "edge_unlocks": "unlock_id", "edge_escrows": "escrow_id",                  # 0.29 D3: written by the signer only,
          "edge_escrow_confirms": "confirm_id", "edge_activations": "activation_id",  # so both HA nodes judge alike
@@ -41,9 +46,11 @@ KINDS = {"grants": "grant_id", "revocations": "grant_id", "leases": "lease_id", 
          "seat_pools": "pool_id", "pool_deputies": "deputy_id", "pool_confirmations": "confirm_id"}   # 0035 D3                                       # 0033 Q6: the recovery's marker
 OPTIONAL = ("accounts", "leases", "catalogue", "sod", "groups", "delegations", "memberships", "admin_revocations", "situations",
             "surge_packages", "surge_grants", "approvers", "visits", "visit_events", "badges",
-            "edges", "person_keys", "edge_visit_leases", "edge_rotations", "review_decisions", "edge_exclusions",
+            "edges", "person_keys", "edge_visit_leases", "edge_rotations", "edge_node_ends", "review_decisions",
+            "edge_exclusions",
             "edge_unlocks", "edge_escrows", "edge_escrow_confirms", "edge_activations", "custodian_recoveries", "seat_pools", "pool_deputies", "pool_confirmations",
-            "engagements", "engagement_confirmations")
+            "engagements", "engagement_confirmations", "activations", "invitations", "invitation_approvals",
+            "invitation_redemptions", "engagement_renewals", "sponsor_deputies")
 SIGNER_KINDS = ("edge_unlocks", "edge_escrows", "edge_escrow_confirms", "edge_activations",
                 "custodian_recoveries")                                                         # never from a desk
 HEAD = ("realm", "home", "connected_organisations", "root", "persons", "places", "org_units", "zones", "retired_places",
@@ -81,7 +88,7 @@ ANCHOR_FIELDS = {"anchor", "requested_by", "by", "delegate", "coordinator"}
 TIME_FIELDS = {"start", "end", "at", "from", "to", "decided_at", "until", "valid_until", "issued_at", "review_by",
                "prepared_at", "valid_from", "requested_end", "checked_at",
                "expiry", "contract_end", "opens", "closes", "expected", "unit_since", "received",
-               "agreement_end"}   # every date-time in the records schema (a test holds it)
+               "agreement_end", "accept_by", "code_until"}   # every date-time in the records schema (a test holds it)
 
 
 # --- where a person's anchor sits in the records (decision 0028 point 1) --------------------------------------------
@@ -125,6 +132,13 @@ ANCHOR_PATHS: dict[str, tuple[str, ...]] = {
     "person_keys": ("anchor", "by", "approved_by[]"),
     "edge_visit_leases": ("person", "by", "approved_by[]"),
     "edge_rotations": ("officer", "by", "approved_by[]"),
+    "edge_node_ends": ("by", "approved_by[]"),
+    "activations": ("anchor",),
+    "invitations": ("by",),
+    "invitation_approvals": ("by",),
+    "invitation_redemptions": ("confirmed_by",),
+    "engagement_renewals": ("by",),
+    "sponsor_deputies": ("sponsor", "deputy", "by"),
     # side kinds (outside the log, erasable): re-keyed too, so a visit never names a person by their provider id
     "visits": ("host", "organiser", "escorts[]", "by", "attendees[].anchor", "attendees[].escort", "parties[].anchor"),
     "visit_events": ("by", "anchor", "attendee.anchor", "attendee.escort"),

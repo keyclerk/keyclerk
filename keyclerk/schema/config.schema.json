@@ -1483,6 +1483,36 @@
           "maximum": 3650,
           "default": 90,
           "description": "days a closed request (refused, done, withdrawn) keeps its address, fields and history; then only its reference, kind, state and dates stay"
+        },
+        "mail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from"
+          ],
+          "description": "The home's own mail to requesters: the invitation with its link, and status changes for those who asked (decisions 0036 point 49, 0042 point 3). Without it the home mails nothing.",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The home's sending address; its domain is every entry's sends_from"
+            },
+            "smarthost": {
+              "type": "string",
+              "pattern": "^[^:\\s]+:[0-9]{1,5}$",
+              "description": "host:port; STARTTLS required, 465 is implicit TLS"
+            },
+            "user": {
+              "type": "string"
+            },
+            "password_file": {
+              "type": "string",
+              "description": "The smarthost password, in a file; never in the configuration"
+            },
+            "dev_dir": {
+              "type": "string",
+              "description": "Demos and tests only: each mail is written as a file, nothing is sent"
+            }
+          }
         }
       }
     }

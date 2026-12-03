@@ -203,6 +203,16 @@ class Oidc:
                                    "sub": guard.text(str(claims.get("sub", "")), "sub", 200),
                              "name": guard.text(str(idc.get("preferred_username", "")), "name", 200),
                              "auth_time": int(idc["auth_time"]) if isinstance(idc.get("auth_time"), (int, float)) else 0,
+                             # 0038 slice 1b: how the person signed in, recorded on an acceptance (N19)
+                             "amr": [guard.text(str(x), "amr", 40) for x in idc.get("amr", [])][:10]
+                             if isinstance(idc.get("amr"), list) else [],
+                             "acr": guard.text(str(idc.get("acr", "")), "acr", 200),
+                             # decision 0042: a redemption binds the invitation to the verified address
+                             "email": guard.text(str(idc.get("email", "")), "email", 320),
+                             "email_verified": idc.get("email_verified") is True,
+                             # the identity provider the broker brought the person through (its alias; a session
+                             # note mapper puts it in the ID token as identity_provider), for the issuer check
+                             "idp": guard.text(str(idc.get("identity_provider", "")), "idp", 100),
                              "anchor": self.anchor_of(idc, claims), "roles": _roles(claims, self.client_id)})
 
     # --- tokens ---------------------------------------------------------------------------------------------------

@@ -42,7 +42,8 @@ KIND = "lobby_requests"                    # the side table
 OPEN, CLOSED = ("new", "open", "accepted"), ("refused", "done", "withdrawn")
 OUTCOMES = {"refuse": "refused", "accept": "accepted", "done": "done"}
 FIELDS = {"reference", "kind", "entry", "address", "fields", "lang", "checked_at", "deadline", "method",
-          "received_at", "state", "route", "flags", "history", "opened_by", "opened_at", "outbox", "closed_at"}
+          "received_at", "state", "route", "flags", "history", "opened_by", "opened_at", "outbox", "closed_at",
+          "invitation"}                    # decision 0042: the invitation made from an accepted access request
 KEEP_CLOSED_DAYS = 90
 TEXT_BYTES = 300                           # the lobby's limit on a status text, in bytes (requests.go)
 
@@ -94,6 +95,15 @@ class Intake:
         self.lock = threading.Lock()                       # guards the side table writes; never held over the network
         self.client = client or self._client()             # used by the poll thread only
         self.keep_closed = timedelta(days=int(cfg.get("keep_closed_days", KEEP_CLOSED_DAYS)))
+        from keyclerk.lobby import mail
+        self.mailer = mail.from_config(cfg.get("mail"))   # the home's own mail (0036 point 49, 0042 point 3), or none
+        if self.mailer is not None:                        # the lobby names sends_from in advance: the mail must match
+            dom = self.mailer.sender.rsplit("@", 1)[1].lower()
+            off = [e["id"] for e in self.entries.values() if (e.get("public") or {}).get("sends_from")
+                   and dom != e["public"]["sends_from"] and not dom.endswith("." + e["public"]["sends_from"])]
+            if off:
+                raise ValueError(f"lobby.mail.from is at {dom}, but entries {', '.join(off)} name another sends_from: "
+                                 "the requester was told where the mail comes from")
 
     def _client(self) -> H.LobbyHome:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -137,6 +147,8 @@ class Intake:
             self._note("lobby_alert", a)
         for d, why in res.failed:
             self._note("lobby_failed", f"a lobby request could not be opened ({d[:12]}): {why}")
+        if hasattr(self.desk, "invitation_sweep"):
+            self.desk.invitation_sweep()                   # decision 0042 point 7: an ended invitation closes it
         published = self._flush()
         self._sweep()
         return {"kept": kept, "withdrawn": withdrawn, "failed": len(res.failed), "alerts": res.alerts,
@@ -242,9 +254,32 @@ class Intake:
                     break
                 else:
                     sent += 1
+                    self._mail(rec, s)
                 self._done_sending(rec["reference"], s)
                 rec = self.desk.store.aside_get(KIND, rec["reference"]) or {}
         return sent
+
+    def _mail(self, rec: dict, s: dict) -> None:
+        """After a status reached the lobby: the invitation's mail always (it is the answer, and holds the link), any
+        other status only for a requester who asked for mail on the form. A mail that fails is noted, never retried:
+        the status page says it all."""
+        from keyclerk.lobby import mail
+        if self.mailer is None or not rec.get("address") or s.get("state") == "received":
+            return
+        if s.get("mail") == "invitation":
+            subject, body = mail.invitation_mail(rec, s["link"], s["until"])
+        elif (rec.get("fields") or {}).get("notify") == "yes":
+            got = mail.status_mail(rec, s["state"], self.cfg["url"])
+            if got is None:
+                return
+            subject, body = got
+        else:
+            return
+        try:
+            self.mailer.send(rec["address"], subject, body)
+        except (OSError, ValueError) as e:           # smtplib's errors are OSErrors; never the address in the note
+            self._note("lobby_mail_failed", f"a mail on request {rec['reference'][:6]}... could not be sent "
+                       f"({type(e).__name__})")
 
     def _done_sending(self, ref: str, status: dict) -> None:
         with self.lock:
@@ -308,6 +343,45 @@ class Intake:
                 self.desk.store.aside_put(KIND, rec["reference"], rec)
             return detail(rec, self.desk.clock(), self._current(rec["route"], rec["entry"], rec["kind"]))
 
+    def invitation_status(self, ref: str, link: str, accept_by: str) -> None:
+        """Decision 0042 point 7: an approved invitation's link, on the request's status page, for the requester."""
+        with self.lock:
+            rec = self.desk.store.aside_get(KIND, ref)
+            if rec is None or rec["state"] in CLOSED:
+                return
+            lg = rec["lang"] if rec.get("lang") in _INVITED else "en"
+            text = {lg: _INVITED[lg].format(until=accept_by[:10], link=link)}
+            rec["history"].append({"at": _stamp(self.desk.clock()), "what": "invitation approved"})
+            rec["outbox"] = [*rec.get("outbox", []), {"state": "in_review", "text": text, "who": "you",
+                                                      "mail": "invitation", "link": link, "until": accept_by}]
+            self.desk.store.aside_put(KIND, ref, rec)
+
+    def invitation_ended(self, ref: str) -> None:
+        """Decision 0042 point 7: the invitation expired, was cancelled or is void; the request closes as refused with
+        a neutral reason (never why, never by whom)."""
+        with self.lock:
+            rec = self.desk.store.aside_get(KIND, ref)
+            if rec is None or rec["state"] in CLOSED:
+                return
+            now = _stamp(self.desk.clock())
+            rec["state"], rec["closed_at"] = OUTCOMES["refuse"], now
+            rec["history"].append({"at": now, "what": "invitation ended before it was accepted"})
+            rec["outbox"] = [*rec.get("outbox", []), {"state": "refused", "text": {
+                rec["lang"]: _ENDED.get(rec["lang"], _ENDED["en"])}, "who": ""}]
+            self.desk.store.aside_put(KIND, ref, rec)
+
+    def redeemed(self, ref: str) -> None:
+        """Decision 0042 point 7: the invitation redeemed; the request closes as approved, never naming by whom."""
+        with self.lock:
+            rec = self.desk.store.aside_get(KIND, ref)
+            if rec is None or rec["state"] in CLOSED:
+                return
+            now = _stamp(self.desk.clock())
+            rec["state"], rec["closed_at"] = OUTCOMES["done"], now
+            rec["history"].append({"at": now, "what": "invitation redeemed"})
+            rec["outbox"] = [*rec.get("outbox", []), {"state": "approved", "text": None, "who": ""}]
+            self.desk.store.aside_put(KIND, ref, rec)
+
     def decide(self, who: dict, ref: str, outcome: str, text: str = "") -> dict:
         if outcome not in OUTCOMES:
             raise ValueError("an outcome is refuse, accept or done")
@@ -352,6 +426,14 @@ class Intake:
             return detail(rec, self.desk.clock(), self._current(rec["route"], rec["entry"], rec["kind"]))
 
 
+_INVITED = {"en": "Accept your invitation by {until}: {link} - your sponsor gives you a code.",
+            "nl": "Aanvaard uw uitnodiging vóór {until}: {link} - uw sponsor geeft u een code.",
+            "fr": "Acceptez votre invitation avant le {until} : {link} - votre parrain vous donne un code."}
+
+_ENDED = {"en": "The invitation is no longer valid. Send a new request if you still need access.",
+          "nl": "De uitnodiging is niet meer geldig. Dien een nieuwe aanvraag in als u nog toegang nodig hebt.",
+          "fr": "L'invitation n'est plus valable. Envoyez une nouvelle demande si vous avez encore besoin d'un accès."}
+
 _ACCEPTED = {"en": "Accepted. The organisation is setting up your access.",
              "nl": "Aanvaard. De organisatie zet uw toegang op.",
              "fr": "Acceptée. L'organisation met votre accès en place."}
@@ -381,7 +463,8 @@ def detail(rec: dict, now: datetime, current: dict | None = None) -> dict:
             "route": {"owner": rec["route"].get("owner", "team"), "group": cur.get("group"),
                       "contact": cur.get("contact"), "team": cur.get("team"),
                       "organisation": rec["route"].get("organisation")},
-            "history": rec.get("history", []), "opened_by": rec.get("opened_by"), "opened_at": rec.get("opened_at")}
+            "history": rec.get("history", []), "opened_by": rec.get("opened_by"), "opened_at": rec.get("opened_at"),
+            "invitation": rec.get("invitation")}                   # decision 0042
 
 
 def run(intake: Intake, every: int, stop: threading.Event | None = None) -> None:

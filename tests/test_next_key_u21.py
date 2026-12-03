@@ -38,3 +38,16 @@ def test_a_change_waiting_only_for_its_proposer_reminds_the_proposer(desk):
     desk.store.save_pending(pend)
     notes = [n for n in desk.remind_pending() if n.get("change_id") == "C-own"]
     assert notes and all(n["approvers"] == [OWNER] for n in notes)
+
+
+def test_when_the_proposers_own_signature_completes_it_nobody_else_is_listed(desk, monkeypatch):
+    """Found in a deployment's run: a root's confirmation pended with a second key and its own signature; the desk
+    listed three other people, though the root's own signature applied it. Nobody else is named then."""
+    doc = desk.store.load()
+    monkeypatch.setattr(desk, "_approvers", lambda doc, recs, given, actor: [FINN, EVA])
+    p = {"records": {"memberships": [{"member": {"anchor": FINN}, "group": "finance"}]}, "approvals": [],
+         "actor": OWNER, "reasons": ["a second key", SIGN_OWN]}
+    monkeypatch.setattr(desk, "_evaluate", lambda doc, add: ("applied", [], doc))         # owner's own key completes it
+    assert desk._waiting_for(doc, p) == []
+    monkeypatch.setattr(desk, "_evaluate", lambda doc, add: ("pending", ["a second key"], doc))   # it does not
+    assert desk._waiting_for(doc, p) == [EVA]

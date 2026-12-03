@@ -147,7 +147,8 @@ jobs:
             dist/*
   provenance:
     # SLSA level 3 provenance for every file in SHA256SUMS, attached to the release. The generator is a reusable
-    # workflow that must be referenced by its release tag (it verifies that itself); Scorecard accepts that pin.
+    # workflow that must be referenced by its release tag (it verifies that itself). Scorecard still flags
+    # it (Pinned-Dependencies, score 9): dismissed as won't fix, the generator refuses a hash pin.
     needs: [build, github-release]
     permissions:
       actions: read

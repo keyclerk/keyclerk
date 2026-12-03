@@ -507,10 +507,14 @@ class KeycloakTarget(ScimTarget):
         self.logout(user["id"])
 
     def logout(self, uid: str) -> None:
-        """End every session of a person; raises when it fails, so the caller queues it."""
+        """End every session of a person, then read back that none is left (decision 0036, H15); raises when either
+        fails, so the caller queues it and tries again."""
         self.spend()
         uid = guard.uuid(uid, "user id")
         req = urllib.request.Request(f"{guard.broker_url(self.keycloak)}/admin/realms/{urllib.parse.quote(guard.name(self.realm, 'realm'), safe='')}/users/{guard.uuid(uid)}/logout",
                                      method="POST", headers={"Authorization": f"Bearer {self.admin_token}"})
         with urllib.request.urlopen(req, timeout=30):
             pass
+        left = self._admin(f"/users/{uid}/sessions", write=True)
+        if isinstance(left, list) and left:
+            raise RuntimeError(f"{len(left)} sessions left after the logout: queued again")

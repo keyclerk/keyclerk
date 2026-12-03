@@ -132,3 +132,37 @@ func TestAnEntryNamesItsApplicationAndTeam(t *testing.T) {
 		t.Fatalf("who acts next: %s", page)
 	}
 }
+
+// Decision 0036 L3: the lobby names the organisation's own sending domain in advance, on the entry page, in the code
+// mail and on the done page, so its invitation is not taken for phishing; a manifest naming the lobby's host is refused.
+func TestTheOrganisationsSendingDomainIsNamedInAdvance(t *testing.T) {
+	r := newRig(t)
+	bad := r.manifest("open")
+	entry(bad)["public"].(map[string]any)["sends_from"] = "lobby.example.org"
+	if code, _ := r.publish(bad); code == 200 {
+		t.Fatal("a sending domain that is the lobby's own was accepted")
+	}
+	upper := r.manifest("open")
+	entry(upper)["public"].(map[string]any)["sends_from"] = "Acme.Example"
+	if code, _ := r.publish(upper); code == 200 {
+		t.Fatal("a sending domain in upper case was accepted")
+	}
+	m := r.manifest("open")
+	entry(m)["public"].(map[string]any)["sends_from"] = "acme.example"
+	if code, ans := r.publish(m); code != 200 {
+		t.Fatalf("publish: %d %v", code, ans)
+	}
+	b := r.browser()
+	b.form("/", nil)
+	if _, page := b.get("/en/access/" + entryID(r)); !strings.Contains(page, "from an address at acme.example") {
+		t.Fatalf("the entry page does not name the sending domain: %s", page)
+	}
+	confirmed(t, r, b, "/start", url.Values{"entry": {entryID(r)}, "address": {"zoe@example.org"}})
+	if !strings.Contains(r.mail.sent[0].body, "from an address at acme.example") ||
+		!strings.Contains(r.mail.sent[0].body, "never sends an invitation itself") {
+		t.Fatalf("the code mail does not name the sending domain: %s", r.mail.sent[0].body)
+	}
+	if _, page := b.get("/en/done"); !strings.Contains(page, "from an address at acme.example") {
+		t.Fatalf("the done page does not name the sending domain: %s", page)
+	}
+}

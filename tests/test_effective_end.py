@@ -50,7 +50,7 @@ def test_the_shortest_bound_wins(store):
 def test_erased_details_end_now(store):
     doc = _doc()
     e = _engage(doc, store, CARLA)
-    store.aside_delete("engagement_details", e["engagement_id"])
+    G.erase(store, e)
     m = {"membership_id": "M-x", "member": {"anchor": CARLA}, "end": "2027-05-01T00:00:00Z", "engagement": e["engagement_id"]}
     assert L.effective_end(doc, store, "memberships", m, AT) == AT
 

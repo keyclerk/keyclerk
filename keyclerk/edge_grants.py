@@ -12,10 +12,14 @@ from datetime import datetime, timedelta
 from keyclerk import delegation as D
 
 
-def leases(doc: dict, e: dict, now: datetime, horizons: dict, first_seen: dict | None = None) -> list[dict]:
+def leases(doc: dict, e: dict, now: datetime, horizons: dict, first_seen: dict | None = None,
+           rolling_hours: int | None = None) -> list[dict]:
     """Leases for an edge's targets, with ids that stay the same while the grant stays, and a "from"
     that stays too (the desk's clock at bundle time made a lease not yet live on an edge a few seconds
-    behind): the earliest start of its direct memberships, or for a derived lease the first time it was issued."""
+    behind): the earliest start of its direct memberships, or for a derived lease the first time it was issued.
+    Under a rolling ceiling (rolling_hours, edge protocol 1.8) the window rolls instead (edge.roll_window): of the
+    ceiling for a membership, which also carries its end as `ends`, and of the smaller of the horizon and the ceiling
+    for a derived lease."""
     from keyclerk import edge as E
     out = []
     seen = first_seen if first_seen is not None else {}
@@ -33,8 +37,16 @@ def leases(doc: dict, e: dict, now: datetime, horizons: dict, first_seen: dict |
                 lid = "L-" + E.sha256(f"{e['edge_id']}|{t['target']}|{a}|{g['group_id']}|{source}".encode())[:16]
                 start = min([D._ts(m["start"]) for m in direct], default=None)
                 frm = E._iso(start) if start else seen.setdefault(lid, E._iso(now))
+                extra = {}
+                if rolling_hours:
+                    if direct:
+                        w0, w1 = E.roll_window(rolling_hours, now, start, end)
+                        extra = {"ends": E._iso(end)}
+                    else:
+                        w0, w1 = E.roll_window(min(int(horizons.get(cls, 1)), rolling_hours), now)
+                    frm, end = E._iso(w0), w1
                 out.append({"lease_id": lid, "person": a, "target": t["target"], "role": t["role"], "class": cls,
-                            "roles": [g["group_id"]], "from": frm, "until": E._iso(end),
+                            "roles": [g["group_id"]], "from": frm, "until": E._iso(end), **extra,
                             "target_session_hours": t.get("max_session_hours")})
     return out
 
@@ -111,9 +123,11 @@ def entries(doc: dict, e: dict, now: datetime, settings: dict, ceiling: dict | N
     def who_fields(anchor):                    # what the agent needs to act for this person (0014b)
         k = next((k for k in keys if D.same(doc, k["anchor"], anchor)), None)
         return {"username": names.get(anchor), "key_id": k["key_id"] if k else None,
-                "public_key": k["public_key"] if k else None}
+                "public_key": k["public_key"] if k else None,
+                "ssh_key": k.get("ssh_key") if k else None}       # 1.9: what a binding's fingerprint covers
     if ceiling:
-        for lease in leases(doc, e, now, horizons, first_seen):
+        rolling = int(ceiling["max_lease_hours"]) if ceiling.get("rolling") and ceiling.get("max_lease_hours") else None
+        for lease in leases(doc, e, now, horizons, first_seen, rolling):
             # what the edge measures (protocol 1.4, section 5): from the lease's from to its until, not from now. Measured
             # from now, a lease in its membership's last hours passed here and a conforming edge refused it (#53)
             hours = E.ceiling_hours(D._ts(lease["from"]), D._ts(lease["until"]))

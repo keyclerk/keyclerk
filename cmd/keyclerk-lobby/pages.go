@@ -35,6 +35,7 @@ type P struct {
 	F                                       *Follow           // status: what the lobby and the home know
 	FV                                      followView        // status: the same, worded for the page
 	DueLabels                               []string          // done: when each answer is due
+	Senders                                 string            // done: the domains the organisations' mail comes from
 	RefLabels                               []string          // done: the entry each reference went to
 	Form                                    map[string]string // what the person typed, given back on a refusal
 	Logo                                    bool
@@ -267,6 +268,7 @@ var pages = template.Must(template.New("layout").Funcs(template.FuncMap{
 <input id="address" type="email" name="address" autocomplete="email" aria-describedby="address-hint{{if eq .Field "address"}} error-title{{end}}" value="{{index .Form "address"}}"{{if eq .Field "address"}} aria-invalid="true"{{end}} required>
 {{if or (not .Entry) .Entry.Routed}}<label for="route">{{t .Lang "details.route"}}{{if .Entry}} <span class="opt">{{t .Lang "optional"}}</span>{{end}}</label><p class="hint" id="route-hint">{{t .Lang "details.route.hint"}}</p>
 <input id="route" name="route" autocomplete="off" spellcheck="false" aria-describedby="route-hint" value="{{index .Form "route"}}"{{if not .Entry}} required{{end}}>{{end}}
+{{if and .Entry .Entry.SendsFrom}}<p class="hint">{{t .Lang "details.sender" .Entry.SendsFrom}}</p>{{end}}
 {{if .Entry}}<details><summary>{{t .Lang "details.notice"}}</summary><p><a href="{{.Entry.Notice}}">{{t .Lang "details.notice.link"}}</a></p></details>
 {{if .Single}}<p><a href="/{{.Lang}}/access/code">{{t .Lang "choose.code"}}</a></p>{{end}}{{end}}
 {{template "notify" .}}<p class="note">{{t .Lang "details.keep"}}</p><button>{{t .Lang "send.code"}}</button></form>{{end}}
@@ -306,6 +308,7 @@ var pages = template.Must(template.New("layout").Funcs(template.FuncMap{
 <p class="ticket-label">{{if gt (len .Refs) 1}}{{t .Lang "done.refs"}}{{else}}{{t .Lang "done.ref"}}{{end}}</p>
 {{range $i, $r := .Refs}}<p class="ref">{{group $r}}</p>{{with index $p.RefLabels $i}}<p class="ref-for">{{.}}</p>{{end}}{{with index $p.DueLabels $i}}<p class="ref-for">{{t $p.Lang "done.due" .}}</p>{{end}}{{end}}</div>
 {{if gt (len .Refs) 1}}<p>{{t .Lang "done.partner"}}</p>{{end}}
+{{if .Senders}}<p>{{t .Lang "done.sender" .Senders}}</p>{{end}}
 {{if gt (len .Refs) 1}}<p>{{t .Lang "done.keep.many"}}</p>{{else}}<p>{{t .Lang "done.keep"}}</p>{{end}}
 {{if .Keep}}<form method="post" action="/{{.Lang}}/mail-reference"><input type="hidden" name="keep" value="{{.Keep}}"><button class="secondary">{{if gt (len .Refs) 1}}{{t .Lang "done.mail.many"}}{{else}}{{t .Lang "done.mail"}}{{end}}</button></form>{{end}}
 <p class="hint">{{t .Lang "done.print"}} {{t .Lang "done.nobookmark"}}</p>
@@ -606,7 +609,7 @@ func (l *Lobby) Public(src ClientSource) http.Handler {
 			dues[i] = day(lg, due)
 		}
 		pd := P{Lang: lg, Path: "done", Page: "done", Title: T(lg, "done.title."+d.Kind), Refs: d.Refs,
-			RefLabels: labels, DueLabels: dues, Keep: d.Keep, Kind: d.Kind}
+			RefLabels: labels, DueLabels: dues, Keep: d.Keep, Kind: d.Kind, Senders: l.Senders(d.Entries)}
 		if len(d.Refs) == 1 && d.Kind != KindWithdraw && d.Kind != KindRemind {
 			if f := l.FollowQuiet(d.Refs[0]); f != nil {
 				pd.F, pd.FV = f, l.followView(lg, f)

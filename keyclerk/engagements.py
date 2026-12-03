@@ -116,24 +116,69 @@ def detail_errors(d) -> list[str]:
 
 def make(store, person: str, details: dict) -> dict:
     """Keep an engagement's details beside the log and return the record the log carries: {engagement_id, person,
-    digest}. details holds everything but the id and the salt, which are made here."""
+    digest}. details holds everything but the id and the salt, which are made here. They wait staged (R18), as an early
+    end does: they take the engagement's own key only once the log vouches for them (details())."""
     import secrets
     eid = "E-" + secrets.token_hex(6)
     full = {**details, "engagement_id": eid, "salt": secrets.token_hex(16)}
     errs = detail_errors(full)
     if errs:
         raise ValueError(errs[0])
-    store.aside_put("engagement_details", eid, full)
-    return {"engagement_id": eid, "person": person, "digest": digest(full)}
+    dig = digest(full)
+    store.aside_put("engagement_details", staged_key(eid, dig), full)
+    return {"engagement_id": eid, "person": person, "digest": dig}
+
+
+def erase(store, rec: dict) -> None:
+    """An engagement's details gone, wherever they wait: under its own key and staged under the digest the log names."""
+    store.aside_delete("engagement_details", rec["engagement_id"])
+    drop_staged(store, [rec])
+
+
+def drop_staged(store, records: list[dict]) -> None:
+    """A change nobody signed leaves no details behind (R18): the staged versions its engagement records named go."""
+    for rec in records:
+        dig = rec.get("digest")
+        if isinstance(dig, str):
+            store.aside_delete("engagement_details", staged_key(rec["engagement_id"], dig))
+
+
+def staged_key(eid: str, dig: str) -> str:
+    """Where a changed version of an engagement's details waits (an early end, R16): beside the version the log vouches
+    for now, never over it, so a change the signer refuses or that waits for approval leaves the engagement as it is."""
+    return f"{eid}.{dig[:16]}"
+
+
+def stage(store, old: dict, changes: dict, renewal: dict | None = None) -> tuple[dict, dict]:
+    """A changed version of kept details, staged under its own key: (the details, the record the log carries)."""
+    new = {**old, **changes}
+    errs = detail_errors(new) + detail_transition_errors(old, new, renewal)
+    if errs:
+        raise ValueError(errs[0])
+    dig = digest(new)
+    store.aside_put("engagement_details", staged_key(new["engagement_id"], dig), new)
+    return new, dig
 
 
 def details(store, rec: dict) -> dict | None:
     """An engagement's details when they are kept and are the ones the log vouches for; None when erased or not the
-    same. A caller judges None as an engagement that ended (0038 point 4), never as one without an end."""
-    d = store.aside_get("engagement_details", rec["engagement_id"])
-    if not d or d.get("engagement_id") != rec["engagement_id"] or digest(d) != rec.get("digest"):
+    same. A caller judges None as an engagement that ended (0038 point 4), never as one without an end. A staged
+    version the log now vouches for takes the engagement's own key, and the staged copy goes."""
+    eid, want = rec["engagement_id"], rec.get("digest")
+    d = store.aside_get("engagement_details", eid)
+    if d and d.get("engagement_id") == eid and digest(d) == want:
+        return d
+    if not isinstance(want, str):
         return None
-    return d
+    s = store.aside_get("engagement_details", staged_key(eid, want))
+    if not s or s.get("engagement_id") != eid or digest(s) != want:
+        return None
+    try:                                                  # promoted lazily; a reader racing another finds either copy
+        store.aside_put("engagement_details", eid, s)
+        store.aside_delete("engagement_details", staged_key(eid, want))
+    except Exception:  # noqa: BLE001 - promotion is housekeeping; the staged copy still answers
+        pass
+    return s
 
 
 # --- what rests on an engagement (0038 point 7, N59) -----------------------------------------------------------------
@@ -167,7 +212,7 @@ def record_errors(doc: dict) -> list[str]:
     return errs
 
 
-def detail_transition_errors(old: dict, new: dict) -> list[str]:
+def detail_transition_errors(old: dict, new: dict, renewal: dict | None = None) -> list[str]:
     """What may change in an engagement's details (0038 point 6, review C1): person, kind, organisation and start
     never; end and accept_by only earlier (a renewal that lengthens is its own signed change); the sponsor only by a
     handover, which the desk judges with the grace rules."""
@@ -175,6 +220,10 @@ def detail_transition_errors(old: dict, new: dict) -> list[str]:
             if old.get(k) != new.get(k)]                # review R1: migrated, sponsor, by, approved_by, salt too;
     for k in ("end", "accept_by"):                       # a sponsor handover is its own judged change (point 11)
         a, b = old.get(k), new.get(k)
+        if k == "end" and renewal is not None and a is not None and b is not None:   # decision 0043 point 1
+            if _ts(renewal["from"]) != _ts(a) or _ts(renewal["end"]) != _ts(b):
+                errs.append("a renewal moves the end it names (from) to its own end, nothing else")
+            continue
         if a is not None and (b is None or _ts(b) > _ts(a)):
             errs.append(f"an engagement's {k} only moves earlier; a renewal lengthens it as a change of its own")
     return errs
@@ -191,6 +240,12 @@ def handover_errors(ops: list, details: list, stored) -> tuple[list[str], list[t
         return ["details are a list of engagement details"], []
     puts = {op.get("key"): op.get("record") for op in ops or [] if isinstance(op, dict) and op.get("op") == "put"
             and op.get("kind") == "engagements" and isinstance(op.get("record"), dict)}
+    renewals: dict = {}
+    for op in ops or []:                                 # decision 0043: one renewal per engagement and change
+        if isinstance(op, dict) and op.get("op") == "put" and op.get("kind") == "engagement_renewals" \
+                and isinstance(op.get("record"), dict):
+            eid = op["record"].get("engagement")
+            renewals[eid] = None if eid in renewals else op["record"]
     given, errs, side = {}, [], []
     for d in details:
         eid = d.get("engagement_id")
@@ -213,7 +268,9 @@ def handover_errors(ops: list, details: list, stored) -> tuple[list[str], list[t
             errs.append(f"engagement {eid}: enters or changes with its details, handed over with the change")
             continue
         if old is not None:
-            errs += [f"engagement {eid}: {e}" for e in detail_transition_errors(old, given[eid])]
+            if eid in renewals and renewals[eid] is None:
+                errs.append(f"engagement {eid}: one renewal per change")
+            errs += [f"engagement {eid}: {e}" for e in detail_transition_errors(old, given[eid], renewals.get(eid))]
         side.append(("engagement_details", eid, given[eid]))
     return errs, side
 
@@ -337,8 +394,10 @@ def new_engagement_errors(doc: dict, eids: list[str], details_of, at, actor: str
         if k is None:
             errs.append(f"engagement {eid}: of kind {d['kind']}, which the head does not name")
             continue
-        if signing and not D.same(doc, actor, D.root_at(doc, at)):         # R2, R6: until point 19's proposal flow
-            errs.append(f"engagement {eid}: only the root makes an engagement until the proposal flow exists")
+        redeemed = any(r.get("engagement") == eid for r in doc.get("invitation_redemptions", []))   # 0042: the
+        if signing and not D.same(doc, actor, D.root_at(doc, at)) and not redeemed:     # proposal flow's redemption
+            errs.append(f"engagement {eid}: only the root makes an engagement, or the redemption of an approved "
+                        "invitation (decision 0042)")
         if k["internal"] and d["organisation"] != "home":                     # R15: the organisation per kind
             errs.append(f"engagement {eid}: an internal kind's organisation is the home")
         elif not k["internal"] and d["organisation"] not in orgs | {"individual"}:
@@ -403,6 +462,57 @@ def confirm_errors(doc: dict, confirms: list[dict], details_of, at) -> list[str]
         if d.get("sponsor"):                           # the sponsor rule, skipped at migration, judged now (People.als)
             errs += [f"{cid}: {r}" for r in sponsor_errors(doc, details_of, d["sponsor"], people[eid], d["organisation"],
                                                            None, at)]
+    return errs
+
+
+# --- activations (0038 slice 1b, section 4): an invited person accepts, once, before accept_by -------------------
+
+SECOND_FACTOR_AMR = frozenset({"mfa", "hwk", "otp", "swk", "sc"})     # RFC 8176 values that show a second factor
+
+
+def strong_sign_in(amr, acr, strong_acr: str | None = None) -> bool:
+    """N19's second factor: the sign-in's amr shows one (RFC 8176), or its acr is the level the realm binds to a
+    passkey (the desk's approval acr, decision 0006)."""
+    shown = set(amr) if isinstance(amr, list) else set()
+    return bool(shown & SECOND_FACTOR_AMR) or bool(strong_acr and acr == strong_acr)
+
+
+def activation_errors(doc: dict, acts: list[dict], details_of, store, at, strong_acr: str | None = None) -> list[str]:
+    """An activation a change adds (N19, N20, N22): of an invited engagement in the records, by its own person, once,
+    before accept_by, and only while the engagement would hold access at that instant: its effective end in the
+    future (sponsor, agreement and every other bound folded in), no suspension, a sign-in with a second factor."""
+    from keyclerk import delegation as D
+    from keyclerk import lifecycle
+    from keyclerk.access_state import suspended
+    recs = {e["engagement_id"]: e for e in doc.get("engagements", [])}
+    errs = []
+    for a in acts:
+        aid, eid, who = a.get("activation_id"), a.get("engagement"), a.get("anchor")
+        d = details_of(eid) if eid in recs else None
+        if d is None:
+            errs.append(f"{aid}: activates {eid}, which is not an engagement whose details the checks can read")
+            continue
+        try:
+            t = _ts(a["at"])
+        except (KeyError, TypeError, ValueError):
+            errs.append(f"{aid}: at, a time")
+            continue
+        if not d.get("accept_by"):
+            errs.append(f"{aid}: only an invitation (an engagement with accept_by) is activated")
+            continue
+        if not D.same(doc, who, recs[eid]["person"]):
+            errs.append(f"{aid}: only the engagement's own person accepts its invitation (N20)")
+        if sum(1 for x in doc.get("activations", []) if x["engagement"] == eid) > 1:
+            errs.append(f"{aid}: an invitation is accepted once (N20)")
+        if t >= _ts(d["accept_by"]):
+            errs.append(f"{aid}: accepted after its deadline ({d['accept_by']}): the invitation has expired (N22)")
+        if suspended(doc, recs[eid]["person"], t):
+            errs.append(f"{aid}: nobody suspended accepts an invitation (N19)")
+        end = lifecycle.effective_end(doc, store, "engagements", {"engagement": eid}, t, invitation=False)
+        if end is not None and end <= t:
+            errs.append(f"{aid}: the engagement no longer holds (its effective end has passed): nothing to accept (N19)")
+        if not strong_sign_in(a.get("amr"), a.get("acr"), strong_acr):
+            errs.append(f"{aid}: an invitation is accepted with a second factor at sign-in (N19)")
     return errs
 
 

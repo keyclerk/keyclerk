@@ -84,6 +84,7 @@ type PublicEntry struct {
 	Org         map[string]string
 	Logo        string            // the logo's SHA-256, served at /static/logo/<sha>
 	App, Team   map[string]string // the application and its owner team (point 50), when the entry names them
+	SendsFrom   string            // the domain the organisation's invitation comes from (0036 L3)
 }
 
 // Entries lists the public part of every listed entry, sorted by id; unlisted entries are never shown nor counted
@@ -98,11 +99,40 @@ func (l *Lobby) Entries() []PublicEntry {
 				continue
 			}
 			out = append(out, PublicEntry{ID: e.ID, Titles: e.Titles, Notice: e.Notice, BrokerHosts: e.BrokerHosts,
-				Routed: e.Routing != "open", Org: e.Org, Logo: e.Logo, App: e.App, Team: e.Team})
+				Routed: e.Routing != "open", Org: e.Org, Logo: e.Logo, App: e.App, Team: e.Team, SendsFrom: e.SendsFrom})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// sendersLocked lists the sending domains of the entries a request goes to ("home\x00entry"), for a caller holding
+// the lock: the domains the organisations' own mail will come from, named in advance (decision 0036, L3).
+func (l *Lobby) sendersLocked(entries []string) string {
+	seen, out := map[string]bool{}, []string{}
+	for _, he := range entries {
+		id := he[strings.IndexByte(he, 0)+1:]
+		if id == "" {
+			continue
+		}
+		if _, e := l.findEntry(id); e != nil && e.SendsFrom != "" && !seen[e.SendsFrom] {
+			seen[e.SendsFrom] = true
+			out = append(out, e.SendsFrom)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ", ")
+}
+
+// Senders is sendersLocked for callers outside the lock.
+func (l *Lobby) Senders(entryIDs []string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	pairs := make([]string, len(entryIDs))
+	for i, id := range entryIDs {
+		pairs[i] = "\x00" + id
+	}
+	return l.sendersLocked(pairs)
 }
 
 // findEntryLocked takes the lobby's lock around findEntry, for callers outside it.
@@ -197,13 +227,26 @@ func (l *Lobby) dayKey(t time.Time) []byte {
 }
 
 // count adds one to a named counter for this day (or hour) and says whether it stays within limit.
+// Counters live as long as their day key (today and yesterday): a flood of distinct addresses never grows the
+// lobby's memory past two days of counters, and nothing outlives the key that could name it (decision 0036, L2/L4).
 func (l *Lobby) count(limit int, window string, parts ...string) bool {
 	now := l.now()
+	day := now.Format("2006-01-02")
 	k := hex.EncodeToString(mac(l.dayKey(now), append([]string{window, bucket(now, window)}, parts...)...))
-	if l.counts[k] >= limit {
+	m := l.counts[day]
+	if m == nil {
+		m = map[string]int{}
+		l.counts[day] = m
+		for d := range l.counts {
+			if d < now.Add(-24*time.Hour).Format("2006-01-02") {
+				delete(l.counts, d)
+			}
+		}
+	}
+	if m[k] >= limit {
 		return false
 	}
-	l.counts[k]++
+	m[k]++
 	return true
 }
 
@@ -396,6 +439,9 @@ func (l *Lobby) Start(req StartRequest) *Refusal {
 	l.links[p.linkID] = sid
 	link := l.baseURL + "/" + req.Lang + "/l/" + base64.RawURLEncoding.EncodeToString(token)
 	body := T(req.Lang, "mail.code.body", code[:4]+" "+code[4:], link, stamp(p.expires)[11:16]+" UTC")
+	if s := l.sendersLocked(entries); s != "" { // named in advance, so the invitation is not taken for phishing (L3)
+		body += "\n" + T(req.Lang, "mail.code.sender", s) + "\n"
+	}
 	if err := l.mailer.Send(addr, T(req.Lang, "mail.code.subject"), body); err != nil {
 		l.drop(sid)
 		l.metrics.Inc("mail_failures")

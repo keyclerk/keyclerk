@@ -890,6 +890,222 @@
      }
     }
    },
+   "MyReviews": {
+    "type": "object",
+    "required": [
+     "candidates",
+     "deputies",
+     "deputy_for",
+     "due",
+     "may_name"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "deputies": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "at",
+        "deputy",
+        "deputy_id",
+        "deputy_name",
+        "end",
+        "ended"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "deputy_id": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "deputy": {
+         "type": "string",
+         "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "deputy_name": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "at": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "end": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "ended": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "when it ended, early or at its end; shown for 30 days"
+        }
+       }
+      },
+      "maxItems": 100
+     },
+     "deputy_for": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "at",
+        "deputy_id",
+        "end",
+        "ended",
+        "sponsor_name"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "deputy_id": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "sponsor_name": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "at": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "end": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "ended": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      "maxItems": 100
+     },
+     "due": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "as",
+        "end",
+        "engagement",
+        "kind",
+        "person",
+        "renew_until",
+        "sponsor_name"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "engagement": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "person": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "kind": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "end": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "as": {
+         "enum": [
+          "sponsor",
+          "deputy",
+          "root"
+         ]
+        },
+        "sponsor_name": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "renew_until": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "an escalated renewal runs at most this far (0043 point 3)"
+        }
+       }
+      },
+      "maxItems": 1000
+     },
+     "candidates": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Person_short"
+      },
+      "maxItems": 5000,
+      "description": "whom you may name as your deputy: people who may sponsor now"
+     },
+     "may_name": {
+      "type": "boolean",
+      "description": "you may sponsor and are nobody's deputy for this role (one level)"
+     }
+    }
+   },
+   "Person_short": {
+    "type": "object",
+    "required": [
+     "anchor",
+     "person"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "anchor": {
+      "type": "string",
+      "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+     },
+     "person": {
+      "type": "string",
+      "maxLength": 300
+     }
+    }
+   },
    "MySeat": {
     "type": "object",
     "required": [
@@ -1065,6 +1281,7 @@
     "required": [
      "anchor",
      "delegations",
+     "engagements",
      "entitlements",
      "groups",
      "kind",
@@ -1177,6 +1394,104 @@
           {
            "type": "string",
            "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      "maxItems": 10000
+     },
+     "engagements": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "engagement",
+        "state",
+        "may_end"
+       ],
+       "properties": {
+        "engagement": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+        },
+        "kind": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "organisation": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "sponsor": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "start": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "end": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "state": {
+         "enum": [
+          "active",
+          "unconfirmed",
+          "not_started",
+          "ended",
+          "no_details",
+          "invited",
+          "suspended",
+          "offboarded",
+          "expired",
+          "disabled",
+          "recert"
+         ]
+        },
+        "may_end": {
+         "type": "boolean"
+        },
+        "may_accept": {
+         "type": "boolean"
+        },
+        "accept_by": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "may_renew": {
+         "anyOf": [
+          {
+           "enum": [
+            "sponsor",
+            "deputy",
+            "root"
+           ]
           },
           {
            "type": "null"
@@ -4022,6 +4337,324 @@
     },
     "description": "Confirm a migrated engagement (the root, or a holder of a confirmed internal engagement; never its own person)"
    },
+   "Request_end_engagement": {
+    "type": "object",
+    "required": [
+     "action",
+     "engagement",
+     "reason"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "end_engagement"
+     },
+     "engagement": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the engagement to end"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "why it ends; kept as a note outside the log (3 characters or more)"
+     }
+    },
+    "description": "End an engagement now (the root, the security officer, its sponsor, or its own person): what rests on it ends with it"
+   },
+   "Request_review_membership": {
+    "type": "object",
+    "required": [
+     "action",
+     "membership_id",
+     "reason"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "review_membership"
+     },
+     "membership_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the membership to keep"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "why it stays; kept in the records (3 characters or more)"
+     }
+    },
+    "description": "Keep a membership after its review (its group's owner or a named parent principal; a revoke is end_membership)"
+   },
+   "Request_exclude_edges": {
+    "type": "object",
+    "required": [
+     "action",
+     "edges",
+     "reason"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "exclude_edges"
+     },
+     "edges": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+      },
+      "minItems": 2,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "description": "two to twenty edges a person may be on only one of at a time"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "why; kept in the records (3 characters or more)"
+     }
+    },
+    "description": "Set a cross-edge exclusion (the root or the security officer)"
+   },
+   "Request_accept_invitation": {
+    "type": "object",
+    "required": [
+     "action",
+     "engagement"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "accept_invitation"
+     },
+     "engagement": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the engagement you were invited to"
+     }
+    },
+    "description": "Accept an engagement you were invited to, once, before its accept-by date, with a second factor at the sign-in (decision 0038)"
+   },
+   "Request_invite": {
+    "type": "object",
+    "required": [
+     "action",
+     "end",
+     "kind",
+     "request"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "invite"
+     },
+     "request": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the accepted lobby access request (its reference)"
+     },
+     "kind": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "an outside engagement kind: contractor, partner_staff, visitor, ..."
+     },
+     "organisation": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "the connected organisation's issuer, or individual (or empty)"
+     },
+     "start": {
+      "type": "string",
+      "format": "date-time",
+      "description": "optional; now when left out"
+     },
+     "end": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the engagement ends"
+     },
+     "self_registration": {
+      "type": "boolean",
+      "description": "an individual only: an account made at the home itself may accept it"
+     }
+    },
+    "description": "Propose an invitation for an accepted lobby request, as its sponsor (decision 0042)"
+   },
+   "Request_approve_invitation": {
+    "type": "object",
+    "required": [
+     "action",
+     "invitation"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "approve_invitation"
+     },
+     "invitation": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the invitation"
+     }
+    },
+    "description": "Approve an invitation (a manager of the entry's group, never its sponsor): a new link and code each time"
+   },
+   "Request_redeem_invitation": {
+    "type": "object",
+    "required": [
+     "action",
+     "code",
+     "invitation",
+     "token"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "redeem_invitation"
+     },
+     "invitation": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "from the link"
+     },
+     "token": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "from the link's fragment"
+     },
+     "code": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "the code your sponsor gave you"
+     }
+    },
+    "description": "Accept your invitation, signed in at the home (through your organisation's sign-in when it names one)"
+   },
+   "Request_confirm_redemption": {
+    "type": "object",
+    "required": [
+     "action",
+     "code",
+     "invitation"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "confirm_redemption"
+     },
+     "invitation": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the invitation"
+     },
+     "code": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "the code, which the sponsor holds"
+     }
+    },
+    "description": "Confirm a person whose sign-in carried no verified address (the sponsor, after a call)"
+   },
+   "Request_cancel_invitation": {
+    "type": "object",
+    "required": [
+     "action",
+     "invitation"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "cancel_invitation"
+     },
+     "invitation": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the invitation"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "optional; kept as a note"
+     }
+    },
+    "description": "Cancel a pending invitation (its sponsor, a manager of the entry's group or the root)"
+   },
+   "Request_renew_engagement": {
+    "type": "object",
+    "required": [
+     "action",
+     "end",
+     "engagement"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "renew_engagement"
+     },
+     "engagement": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the engagement"
+     },
+     "end": {
+      "type": "string",
+      "format": "date-time",
+      "description": "the new end, later than the current one"
+     }
+    },
+    "description": "Renew an engagement (the sponsor; after the escalation point, once, their deputy or the root; decision 0043)"
+   },
+   "Request_name_sponsor_deputy": {
+    "type": "object",
+    "required": [
+     "action",
+     "deputy",
+     "end"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "name_sponsor_deputy"
+     },
+     "deputy": {
+      "type": "string",
+      "pattern": "^(?![uU][iI][dD]:)[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "another person who may sponsor"
+     },
+     "end": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the deputy ends; within 366 days"
+     }
+    },
+    "description": "Name your deputy for engagement reviews (the sponsor)"
+   },
+   "Request_end_sponsor_deputy": {
+    "type": "object",
+    "required": [
+     "action",
+     "deputy_id"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "end_sponsor_deputy"
+     },
+     "deputy_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the deputy record"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "optional; kept as a note"
+     }
+    },
+    "description": "End a sponsor's deputy (the sponsor who named them, or the root)"
+   },
    "Request_end_pool": {
     "type": "object",
     "required": [
@@ -4899,6 +5532,36 @@
     },
     "description": "Grant a visit lease on an assured edge (waits for a second key)"
    },
+   "Request_end_edge_node": {
+    "type": "object",
+    "required": [
+     "action",
+     "edge_id",
+     "node_key"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "const": "end_edge_node"
+     },
+     "edge_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$",
+      "description": "the edge"
+     },
+     "node_key": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "the node's enrolment key"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "optional; kept in the records"
+     }
+    },
+    "description": "End one node of an edge, before a repair or when it is not trusted: it stops and wipes (decision 0041)"
+   },
    "Request_rotate_edge": {
     "type": "object",
     "required": [
@@ -5162,6 +5825,42 @@
       "$ref": "#/components/schemas/Request_confirm_engagement"
      },
      {
+      "$ref": "#/components/schemas/Request_end_engagement"
+     },
+     {
+      "$ref": "#/components/schemas/Request_review_membership"
+     },
+     {
+      "$ref": "#/components/schemas/Request_exclude_edges"
+     },
+     {
+      "$ref": "#/components/schemas/Request_accept_invitation"
+     },
+     {
+      "$ref": "#/components/schemas/Request_invite"
+     },
+     {
+      "$ref": "#/components/schemas/Request_approve_invitation"
+     },
+     {
+      "$ref": "#/components/schemas/Request_redeem_invitation"
+     },
+     {
+      "$ref": "#/components/schemas/Request_confirm_redemption"
+     },
+     {
+      "$ref": "#/components/schemas/Request_cancel_invitation"
+     },
+     {
+      "$ref": "#/components/schemas/Request_renew_engagement"
+     },
+     {
+      "$ref": "#/components/schemas/Request_name_sponsor_deputy"
+     },
+     {
+      "$ref": "#/components/schemas/Request_end_sponsor_deputy"
+     },
+     {
       "$ref": "#/components/schemas/Request_end_pool"
      },
      {
@@ -5204,6 +5903,9 @@
       "$ref": "#/components/schemas/Request_grant_visit_lease"
      },
      {
+      "$ref": "#/components/schemas/Request_end_edge_node"
+     },
+     {
       "$ref": "#/components/schemas/Request_rotate_edge"
      },
      {
@@ -5222,6 +5924,7 @@
      "fields",
      "flags",
      "history",
+     "invitation",
      "kind",
      "lang",
      "late",
@@ -5440,6 +6143,40 @@
         "type": "null"
        }
       ]
+     },
+     "invitation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "InvitationCode": {
+    "type": "object",
+    "required": [
+     "code",
+     "invitation",
+     "until"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "invitation": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+     },
+     "code": {
+      "type": "string",
+      "pattern": "^[A-Z2-7]{8}$"
+     },
+     "until": {
+      "type": "string",
+      "maxLength": 300
      }
     }
    }
@@ -8973,6 +9710,74 @@
     }
    }
   },
+  "/me/reviews": {
+   "get": {
+    "summary": "Your deputies for engagement reviews, whom you deputise for, and the renewals due for you now (decision 0043)",
+    "tags": [
+     "read"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyReviews"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/me/leases": {
    "get": {
     "summary": "The leases you hold: what each is for, who sponsors it, when it ends and why (issue #24)",
@@ -10676,6 +11481,85 @@
       }
      }
     }
+   }
+  },
+  "/invitations/{id}/code": {
+   "get": {
+    "summary": "An invitation's code for its sponsor, shown once and then gone (decision 0042): passed on by phone or in person, never by mail",
+    "tags": [
+     "lobby"
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvitationCode"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid input",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "not allowed, or the CSRF header is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "too many requests from one person",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,255}$"
+      }
+     }
+    ]
    }
   },
   "/lobby/requests/{reference}/open": {
