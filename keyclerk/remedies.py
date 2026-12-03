@@ -86,8 +86,8 @@ ENGINE = [
 ]
 
 DESK = [
-    (r"your own signature: this change is high risk",
-     "This change is high risk, so it carries your own signature as well as the desk's.",
+    (r"your own signature: this change needs it",
+     "This change needs your own signature as well as the desk's: it is high risk, or it is your own word.",
      "Open the change under Approvals and sign it: you sign in again with your passkey.", None),
     (r"you hold no delegation that gives the power '(\w+)' over (\S+) now",
      "You do not manage {1} with the power '{0}'.",

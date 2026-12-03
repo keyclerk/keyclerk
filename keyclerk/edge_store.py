@@ -232,11 +232,13 @@ class EdgeStore:
         return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()[-limit:] if x.strip()]
 
     def removals_add(self, edge_id: str, removals: list[dict], reported: str) -> int:
-        """Removal confirmations (edge protocol 1.4, the leaver proof): the first confirmation of a lease is kept, a
-        repeat is no change. Returns how many were new."""
+        """Removal confirmations (edge protocol 1.4, the leaver proof): the first confirmation of a lease in a window is
+        kept, a repeat is no change. The window is the lease's `until` in the newest bundle (1.8, #53): a
+        rolled lease removed at a lapsed window and live again after a pull is removed again later. Returns how many
+        were new."""
         with self.lock:
-            held = {r["lease_id"] for r in self.removals(edge_id)}
-            fresh = [{**r, "reported": reported} for r in removals if r["lease_id"] not in held]
+            held = {(r["lease_id"], r.get("window")) for r in self.removals(edge_id)}
+            fresh = [{**r, "reported": reported} for r in removals if (r["lease_id"], r.get("window")) not in held]
             if fresh:
                 d = self._dir(edge_id)
                 d.mkdir(parents=True, exist_ok=True)

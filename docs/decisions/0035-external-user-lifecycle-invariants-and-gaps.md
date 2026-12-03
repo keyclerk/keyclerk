@@ -353,7 +353,8 @@ engagements and a pool of one):
 18. **Restart rules per state:** missing evidence means resubmitting without waiting; a refusal on purpose carries a
     waiting period set by the kind; a changed affiliation is a new request.
 19. A deployment's sending domain (SPF, DKIM, DMARC), bounce handling and legal texts per language are the deployer's;
-    the deployer guide lists them.
+    the deployer guide lists them. Amended 2026-11-30 (0036 register L3/H9): one sending domain per party, the lobby's
+    for its code mails and the home's for everything after, and the lobby names the home's in advance.
 
 ### F. The approver's side (issue !6)
 20. **Work queues per role** (checker, sponsor, administrator, auditor) on the desk (0005), by state and age, with an SLA

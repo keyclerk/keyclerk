@@ -404,6 +404,27 @@ def _new_keys_errors(doc: dict, rid: str, r: dict) -> list[str]:
     return errs
 
 
+def node_end_errors(doc: dict, r: dict) -> list[str]:
+    """One node of a two-node edge ended alone (0041 point 3): proposed by the root or the edge's officer, completed
+    with the security officer's key, as a rotation; the node is named by its enrolment key id."""
+    from keyclerk import edge as E
+    rid, t0, errs = r["end_id"], _ts(r["at"]), []
+    e = next((x for x in doc.get("edges", []) if x["edge_id"] == r["edge"]), None)
+    if e is None:
+        return [f"{rid}: no such edge {r['edge']}"]
+    cur = current(doc, e, t0)
+    if not cur.get("node2"):
+        errs.append(f"{rid}: only a node of a two-node edge ends alone; end the edge itself")
+    if r.get("node_key") not in {E.key_id(k) for k in node_keys(cur)}:
+        errs.append(f"{rid}: node_key names one of the edge's enrolment keys by its id")
+    officer = (doc.get("root") or {}).get("officer")
+    if not (D.same(doc, r["by"], D.root_at(doc, t0)) or D.same(doc, r["by"], cur["officer"])):
+        errs.append(f"{rid}: ending a node is proposed by the root or the edge's officer")
+    if not _second_key(doc, [x for x in r.get("approved_by", []) if D.same(doc, x, officer)], [r["by"]], t0):
+        errs.append(f"{rid}: ending a node needs the security officer's key")
+    return errs
+
+
 def rotation_errors(doc: dict, r: dict) -> list[str]:
     from keyclerk import edge as E
     rid, t0, errs = r["rotation_id"], _ts(r["at"]), []
@@ -517,6 +538,8 @@ def check(doc: dict) -> list[str]:
         active[k["anchor"]] = k
     for r in doc.get("edge_rotations", []):
         errs += rotation_errors(doc, r)
+    for r in doc.get("edge_node_ends", []):
+        errs += node_end_errors(doc, r)
     ssh = {}
     for k in now_keys:                                   # an SSH key belongs to one person
         if k.get("ssh_key"):

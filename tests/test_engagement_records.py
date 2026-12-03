@@ -48,7 +48,7 @@ def test_details_that_are_not_the_vouched_ones_read_as_none(store):
 
 def test_erased_details_read_as_none(store):
     rec = G.make(store, "idp:3a71-carla", DETAILS)
-    store.aside_delete("engagement_details", rec["engagement_id"])
+    G.erase(store, rec)
     assert G.details(store, rec) is None
 
 

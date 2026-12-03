@@ -21,6 +21,7 @@ const CALLS = {
   seats: ["GET", "/seats"],
   my_seats: ["GET", "/me/seats"],
   my_leases: ["GET", "/me/leases"],
+  my_reviews: ["GET", "/me/reviews"],
   changes: ["GET", "/changes"],
   propose: ["POST", "/changes"],
   preview: ["POST", "/changes/preview"],
@@ -34,6 +35,7 @@ const CALLS = {
   migration: ["GET", "/engagements/migration"],
   lobbyopen: ["POST", "/lobby/requests/{reference}/open"],
   lobbydecide: ["POST", "/lobby/requests/{reference}/decide"],
+  invitationcode: ["GET", "/invitations/{id}/code"],
   mykeys: ["GET", "/me/keys"],
   relay: ["GET", "/relay"],
   relaytake: ["POST", "/relay/{relay_id}/take"],
@@ -224,7 +226,7 @@ const PREVIEW_HEAD = {
   pending: ["Would wait for a key", "Someone else's key would complete it."],
   refused: ["Would be refused", "Nothing is changed."] };
 // a change that waits only for its proposer's own signature (decision 0015): no one else's key is missing
-const SIGN_OWN = /^your own signature: this change is high risk/;
+const SIGN_OWN = /^your own signature: this change needs it/;          // desk.SIGN_OWN (tests/test_api.py holds them equal)
 const onlyOwnSignature = r => r.outcome === "pending" && (r.reasons || []).length > 0 && r.reasons.every(x => SIGN_OWN.test(x));
 function outcome(r, opts) {
   const o = opts || {};
@@ -585,7 +587,7 @@ async function refreshMe() {
       ME.viewer || ME.root || (ME.manages || []).length ? ["#/people", "People"] : null, ["#/delegations", "Delegations"],
       ["#/visits", "Visits", ME.guests_waiting, "guests waiting for you"], ME.pools ? ["#/seats", "Seat pools"] : null].filter(Boolean);
   const more = external ? [] : [ME.root || ME.viewer || ME.sees_all ? ["#/migration", "Migration to engagements"] : null,
-    ["#/access", "Your access"], ["#/keys", "Your hardware key"], ["#/secrets", "Secrets for you"], ["#/edges", "Edges"],
+    ["#/access", "Your access"], ["#/reviews", "Engagement reviews"], ["#/keys", "Your hardware key"], ["#/secrets", "Secrets for you"], ["#/edges", "Edges"],
     ["#/broker", "Sign-in service"], ["#/api", "API"]].filter(Boolean);
   const item = ([href, text, n, what]) => h("a", { href }, text, n ? [h("span", { class: "count", "aria-hidden": "true" }, n),
     h("span", { class: "vh" }, ", " + n + " " + what)] : null);
@@ -715,8 +717,8 @@ async function viewRequest(ref) {
       + "access as a change, then mark the report done here.") : null,
     r.kind === "access" && r.state !== "accepted" ? h("p", {}, "Accepting tells the requester the organisation is setting "
       + "up their access. Give the access itself as a change, then come back and mark it set up.") : null,
-    r.kind === "access" && r.state === "accepted" ? h("p", {}, "Once the access is set up, mark it so: the requester then "
-      + "reads that it was approved. Refuse it instead if it cannot be given.") : null,
+    r.kind === "access" && r.state === "accepted" ? h("p", {}, "Invite the requester below: once they accept the "
+      + "invitation, the request closes as approved by itself. Refuse it instead if it cannot be given.") : null,
     r.kind === "data_protection" ? h("p", {}, "Answer by mail as the law requires, then mark it done with a sentence the "
       + "requester reads on their status page.") : null,
     (fill(form, h("div", { class: "fields" }, field("Words for the requester, in " + (LANG[r.lang] || r.lang), words,
@@ -726,7 +728,7 @@ async function viewRequest(ref) {
       : h("button", { type: "button", on: { click: () => decide("done") } }, r.kind === "access" ? "Access is set up" : "Mark done"),
     h("button", { type: "button", class: "secondary", on: { click: () => decide("refuse") } }, "Refuse"))), form), out);
   return setMain(pageHead(h("span", {}, ASK_KIND[r.kind], " ", askState(r.state)), r.about || null, crumbs),
-    flags,
+    flags, r.kind === "access" && r.state === "accepted" ? invitationBox(r, ref) : null,
     section("The request", h("dl", { class: "askfacts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))),
     other.length ? section("What they wrote", h("dl", { class: "askfacts" }, other.map(k => [h("dt", {}, k), h("dd", { class: "pre" }, f[k])]))) : null,
     box,
@@ -805,12 +807,61 @@ async function viewMigration() {
       table(["What is missing"], m.refused.map(x => [h("span", {}, x.why, refs([x.lease]))]), "What cannot be made")) : null);
 }
 
+// --- engagement reviews (decision 0043) -----------------------------------------------------------------------------
+// The sponsor renews; once half the review window passed without them, their deputy (named before the window opened)
+// or, without one, the root renews once and briefly. Saying nothing lets the engagement end: that is a decision too.
+
+const REVIEW_AS = { sponsor: "You sponsor it", deputy: "As the sponsor's deputy, once", root: "As the root: the sponsor named no deputy" };
+
+async function viewReviews() {
+  const r = await call("my_reviews");
+  const due = r.due.length ? table(["Person", "Engagement", "Ends", "You renew it", ""], r.due.map(x => [
+    x.person, kindWord(x.kind), day(x.end),
+    h("span", {}, REVIEW_AS[x.as] || x.as, x.renew_until ? h("span", { class: "muted small" }, ", at most until " + day(x.renew_until)) : null),
+    renewEngagement({ person: x.person }, { may_renew: x.as, kind: kindWord(x.kind).toLowerCase(), end: x.end, engagement: x.engagement })]),
+    "Engagements in their review window that you may renew")
+    : empty("Nothing to review now. An engagement shows here once its review window opens.");
+  const ending = x => x.ended ? h("span", { class: "muted" }, "Ended " + day(x.ended)) : "until " + day(x.end);
+  const endButton = x => x.ended ? null : h("button", { type: "button", class: "sm secondary", on: { click: () =>
+    act("propose", {}, { action: "end_sponsor_deputy", deputy_id: x.deputy_id }) } }, "End");
+  const mine = r.deputies.length ? table(["Deputy", "Named", "Ends", ""], r.deputies.map(x =>
+    [x.deputy_name || x.deputy, day(x.at), ending(x), endButton(x)]), "The deputies you named")
+    : empty(r.may_name ? "You named no deputy. Without one, a review you miss goes to the root."
+      : "You name no deputy: only someone who may sponsor, and is nobody's deputy, names one.");
+  const name = r.may_name ? h("button", { type: "button", on: { click: ev => nameDeputy(r.candidates, ev.currentTarget) } },
+    "Name a deputy") : null;
+  const theirs = r.deputy_for.length ? table(["Sponsor", "Named", "Ends"], r.deputy_for.map(x =>
+    [x.sponsor_name || "-", day(x.at), ending(x)]), "Sponsors whose deputy you are")
+    : empty("Nobody named you as their deputy.");
+  return setMain(
+    pageHead("Engagement reviews", "Renew an engagement whose work goes on, or let it end. Your deputy renews in your "
+      + "place, once, when you miss a review."),
+    section("Due now (" + r.due.length + ")", due),
+    section("Your deputy", h("p", { class: "muted small" }, "Named before an engagement's review window opens, your "
+      + "deputy may renew it once halfway through the window if you have not. They act in their own name."), mine,
+      name ? h("div", { class: "actions" }, name) : null),
+    section("You are the deputy of", theirs));
+}
+
+function nameDeputy(candidates, opener) {
+  const who = personSelect(candidates, ME.anchor, "Nobody by that name may sponsor now.");
+  const end = h("input", { type: "date", required: true });
+  taskDialog("Name your deputy for engagement reviews", h("div", {},
+    h("p", { role: "note" }, "Your deputy renews an engagement you sponsor only when you miss its review, once, and "
+      + "for at most the review window. Pick someone who knows the work. The end is at most a year away and no later "
+      + "than your own engagement."),
+    reviewed([field("Deputy", who, null, true), field("Until", end, null, true)],
+      () => !who.value ? { error: "Choose your deputy", field: who } : !end.value ? { error: "Choose until when", field: end }
+        : { action: "name_sponsor_deputy", deputy: who.value, end: end.value + "T00:00:00Z" })), opener);
+}
+
 // --- my desk ----------------------------------------------------------------------------------------------------
 
 async function viewDesk() {
   if (ME.kind === "external") return ME.pools ? viewSeats() : viewMyAccess();     // #24: leases too, or how to ask
-  const [changes, asks, mig] = await Promise.all([call("changes"), call("lobbyrequests").catch(() => []),
-    ME.root || ME.sees_all ? call("migration").catch(() => null) : null]);
+  const [changes, asks, mig, reviews] = await Promise.all([call("changes"), call("lobbyrequests").catch(() => []),
+    ME.root || ME.sees_all ? call("migration").catch(() => null) : null, call("my_reviews").catch(() => null)]);
+  const due = reviews ? reviews.due : [];
   const mine = changes.pending.filter(c => c.can_approve);
   const role = ME.root ? "You hold the root trust role: you manage every group and delegate from the top."
     : ME.delegations.length ? "What you may do comes from the delegations you hold, each a chain back to the root."
@@ -832,6 +883,8 @@ async function viewDesk() {
     need(ask("partner_report").length, "Partner reports to check", "#/requests", ask("partner_report")[0] && ask("partner_report")[0].about),
     mig ? need(mig.unconfirmed.length, "Migrated engagements to confirm", "#/migration",
       mig.unconfirmed[0] && mig.unconfirmed[0].person + ", " + kindWord(mig.unconfirmed[0].kind)) : null,
+    need(due.length, "Engagements to renew or let end", "#/reviews",
+      due[0] && due[0].person + ", " + kindWord(due[0].kind) + ", ends " + day(due[0].end)),
     need(proposed.length, "Your proposals waiting", "#/changes/mine", proposed[0] && proposed[0].summary),
     need(ending.length, "Your delegations ending within 14 days", "#/delegations", ending[0] && ending[0].group + " on " + day(ending[0].end)),
   ].filter(Boolean);
@@ -1233,7 +1286,8 @@ async function viewChange(cid) {
   // a high-risk change carries its proposer's own signature too (decision 0015): the same fresh sign-in, for your own change
   const signBox = c.can_sign ? h("section", { class: "section approvebox card" },
     h("h2", {}, "Sign your change"),
-    h("p", {}, "This change is high risk, so it carries your own signature as well as the desk's. You sign in again with your "
+    h("p", {}, "This change needs your own signature as well as the desk's: it is high risk, or it is your own word, such as a "
+      + "confirmation. You sign in again with your "
       + "passkey; the sign-in page will not show the change, so check it here first."),
     st ? h("div", { class: "statement" }, h("span", { class: "muted small" }, "You sign: "), h("code", {}, st.nonce.slice(0, 12) + "...")) : null,
     h("div", { class: "actions" }, h("button", { on: { click: () => approve(cid) } }, "Sign and sign in"))) : null;
@@ -1506,6 +1560,7 @@ async function viewEdges() {
         h("span", {}, e.ceiling_serial ? "ceiling " + e.ceiling_serial : h("b", { class: "warn" }, "no ceiling: it gets no leases")),
         h("span", {}, "evidence up to " + e.evidence_seq)),
       h("div", { class: "small" }, "Targets: ", e.targets.join(", ")),
+      e.rolling ? rollingLine(e.rolling) : null,
       e.incidents.length ? h("div", { class: "small" }, h("b", {}, "Incidents: "), e.incidents.slice(-5).reverse().map(i =>
         h("div", {}, status(i.kind === "drift" ? "lapsed" : "revoked"), " ", i.kind.replace(/_/g, " "), i.system ? " on " + i.system : "", " ", moment(i.received)))) : null,
       e.dropped.length ? h("div", { class: "small muted" }, e.dropped.length + " lease(s) outside the ceiling were left out of the last bundle.") : null,
@@ -1528,6 +1583,16 @@ async function viewEdges() {
           return h("div", {}, i.kind.replace(/_/g, " "), " ", moment(i.received), " ", b);
         })) : null)))) : empty("No edge you may see."),
     ME.root || list.some(e => e.may_close) ? section("Enrol or rotate an edge", preparedForm()) : null);
+}
+
+// Edge protocol 1.8 (#53): the officer's ceiling rolls leases; the officer sees when the next renewal is due and how long
+// the edge keeps access without one.
+function rollingLine(r) {
+  const parts = ["Leases renew every " + r.step_hours + " h, in windows of " + r.window_hours + " h. Next renewal ",
+    moment(r.next_tick), ". "];
+  if (!r.last_served) return h("div", { class: "small" }, ...parts, h("b", { class: "warn" }, "No bundle received yet."));
+  parts.push("Last bundle received ", moment(r.last_served), "; without another, its leases end ", moment(r.ends_by), ".");
+  return h("div", { class: "small" }, ...parts, r.overdue ? [" ", h("b", { class: "warn" }, "A renewal is overdue.")] : null);
 }
 
 function visitForm(e) {
@@ -1605,7 +1670,71 @@ async function viewPerson(anchor) {
         g.paths.map(x => h("div", {}, how(x, g.group)))])) : empty("In no group.")),
       section("Rights", p.entitlements.length ? table(["right", "through"], p.entitlements.map(e =>
         [h("code", {}, e.entitlement), e.via.map((g, i) => [i ? ", " : "", groupLink(g)])])) : empty("No rights through groups."))),
-    p.delegations.length ? section("Delegations held", delegationList(p.delegations)) : null);
+    p.delegations.length ? section("Delegations held", delegationList(p.delegations)) : null,
+    (p.engagements || []).length ? section("Engagements", engagementTable(p)) : null);
+}
+
+// --- a person's engagements (decision 0038): what their access rests on, and ending one now (review R16) --------------
+const ENGAGEMENT_STATES = { active: "active", unconfirmed: "migrated, not confirmed yet", not_started: "starts later",
+  ended: "ended", no_details: "details erased: counts as ended", invited: "invited: no access until accepted",
+  suspended: "suspended", offboarded: "ended early", expired: "expired",
+  disabled: "paused: the pool's list waits for its coordinator's confirmation", recert: "active: review due" };
+
+function engagementTable(p) {
+  return table(["kind", "organisation", "sponsor", "from", "until", "state", ""], p.engagements.map(e =>
+    e.state === "no_details" ? [h("code", {}, e.engagement), "", "", "", "", ENGAGEMENT_STATES.no_details, ""]
+      : [e.kind, e.organisation, e.sponsor || "", day(e.start), e.end ? day(e.end) : "open",
+        ENGAGEMENT_STATES[e.state] || e.state,
+        e.may_accept ? acceptInvitation(p, e)
+          : h("span", { class: "actions" }, e.may_renew ? renewEngagement(p, e) : null, e.may_end ? endEngagement(p, e) : null)]));
+}
+
+// decision 0043: the sponsor renews; once the sponsor stays silent past half the review window, their deputy (or the
+// root) renews once, for at most the review window
+function renewEngagement(p, e) {
+  const b = h("button", { type: "button", class: "sm" }, "Renew");
+  b.addEventListener("click", () => {
+    const end = h("input", { type: "date", required: true });
+    const as = e.may_renew === "sponsor" ? "as its sponsor" : "as the sponsor's " + e.may_renew + ", once: the sponsor "
+      + "has not renewed it";
+    const what = h("div", { role: "note" }, h("p", {}, "You keep " + p.person + "'s " + e.kind + " engagement going "
+      + as + ". It now ends " + (e.end ? day(e.end) : "-") + "."),
+      h("p", {}, "The new end stays within the kind's cap, the organisation's agreement and the sponsor's own "
+        + "engagement. You need to have signed in with a second factor."));
+    taskDialog("Renew " + p.person + "'s " + e.kind + " engagement?", h("div", {}, what,
+      reviewed([field("New end", end, null, true)],
+        () => !end.value ? { error: "Choose the new end", field: end }
+          : { action: "renew_engagement", engagement: e.engagement, end: end.value + "T00:00:00Z" })), b);
+  });
+  return b;
+}
+
+function acceptInvitation(p, e) {
+  const b = h("button", { type: "button", class: "sm" }, "Accept");
+  b.addEventListener("click", () => {
+    const what = h("div", { role: "note" }, h("p", {}, "Accepting starts the access this " + e.kind
+      + " engagement gives you, until " + (e.end ? day(e.end) : "its end") + "."),
+      h("p", {}, "You can accept once, until " + day(e.accept_by) + ". You need to have signed in with a second factor."));
+    taskDialog("Accept the invitation?", h("div", {}, what,
+      reviewed([], () => ({ action: "accept_invitation", engagement: e.engagement }))), b);
+  });
+  return b;
+}
+
+function endEngagement(p, e) {
+  const b = h("button", { type: "button", class: "quiet sm" }, "End now");
+  b.addEventListener("click", () => {
+    const reason = h("input", { maxlength: 300, placeholder: "kept as a note, outside the records" });
+    const impact = h("div", { class: "warnline", role: "note" }, h("b", {}, "What ends with it"), h("ul", {},
+      h("li", {}, "Every group membership, lease and seat that rests on this engagement ends now."),
+      h("li", {}, "Access that rests on another of " + p.person + "'s engagements stays."),
+      h("li", {}, "It cannot be undone: a new engagement is a new proposal.")));
+    taskDialog("End " + p.person + "'s " + e.kind + " engagement now?", h("div", {}, impact,
+      reviewed([field("Why", reason, "required; at least 3 characters", true)],
+        () => reason.value.trim().length < 3 ? { error: "Say why (at least 3 characters)", field: reason }
+          : { action: "end_engagement", engagement: e.engagement, reason: reason.value.trim() })), b);
+  });
+  return b;
 }
 
 // --- person graph (decision 0009) -------------------------------------------------------------------------------
@@ -2216,6 +2345,85 @@ async function showQr(v, p, button) {
 // Anyone with a phone scans a guest's code: yes or no, and until when, checked online now. Nothing else. A signed-in
 // front office sees a button to record the entry at their checkpoint with the same code.
 
+// --- invitations from the lobby (decision 0042) -------------------------------------------------------------------
+// The sponsor proposes; a manager of the entry's group approves (never the sponsor); the sponsor reads the code once
+// and passes it on by phone or in person. The requester gets the link through their status page.
+function invitationBox(r, ref) {
+  const say = r2 => banner({ outcome: r2.outcome, summary: r2.summary, reasons: r2.reasons || [], next: r2.next });
+  if (!r.invitation) {
+    const kind = h("select", { name: "kind" }, ["contractor", "partner_staff", "visitor"].map(k => h("option", { value: k },
+      k.replace("_", " "))));
+    const org = h("input", { name: "organisation", maxlength: 300, placeholder: "the organisation's sign-in (issuer), or individual" });
+    const end = h("input", { name: "end", type: "date", required: true });
+    const form = h("form", { novalidate: true, on: { submit: async ev => {
+      ev.preventDefault();
+      if (!end.value) { end.focus(); return; }
+      try {
+        say(await call("propose", {}, { action: "invite", request: ref, kind: kind.value, organisation: org.value.trim(),
+          end: end.value + "T00:00:00Z" }));
+        await route();
+      } catch (e) { banner({ outcome: "refused", summary: "", reasons: [e.message], next: e.next }); }
+    } } }, h("div", { class: "fields" }, field("Kind", kind), field("Organisation", org), field("Ends", end, null, true)),
+      h("div", { class: "actions" }, h("button", { type: "submit" }, "Propose the invitation")));
+    return section("Invite the requester", h("p", {}, "You propose it as their sponsor; a manager of this entry's group "
+      + "approves it. Then you read the code once and give it to them by phone or in person."), form);
+  }
+  const approve = h("button", { type: "button", on: { click: async () => {
+    try { say(await call("propose", {}, { action: "approve_invitation", invitation: r.invitation })); await route(); }
+    catch (e) { banner({ outcome: "refused", summary: "", reasons: [e.message], next: e.next }); }
+  } } }, "Approve (a new link and code)");
+  const shown = h("div", { role: "status" });
+  const reveal = h("button", { type: "button", class: "secondary", on: { click: async () => {
+    try {
+      const c = await call("invitationcode", { id: r.invitation });
+      fill(shown, h("p", {}, "Code: ", h("code", { class: "big" }, c.code), " valid until " + day(c.until)
+        + ". It is shown this once: give it to the requester by phone or in person, never by mail."));
+    } catch (e) { fill(shown, h("p", { class: "error" }, e.message)); }
+  } } }, "Show the code (sponsor, once)");
+  const cancel = h("button", { type: "button", class: "secondary", on: { click: async () => {
+    try { say(await call("propose", {}, { action: "cancel_invitation", invitation: r.invitation })); await route(); }
+    catch (e) { banner({ outcome: "refused", summary: "", reasons: [e.message], next: e.next }); }
+  } } }, "Cancel the invitation");
+  return section("Invitation " + r.invitation, h("p", {}, "A manager of the entry's group approves it; the sponsor then "
+    + "shows the code once. Cancelled, expired or void, the request closes as refused with a neutral reason."),
+    h("div", { class: "actions" }, approve, reveal, cancel), shown);
+}
+
+// --- an invitation (decision 0042) ------------------------------------------------------------------------------
+// The link's token stays in the address's fragment, so it never reaches a server log; opening the page changes
+// nothing (a mail scanner that opens it uses nothing up); the person signs in, types the code their sponsor gave
+// them and presses Accept.
+function viewInvite(arg) {
+  const [invitation, token] = arg.split(".");
+  if (!invitation || !token) return [h("h1", {}, "This invitation link is not complete"),
+    h("p", {}, "Open the link from your invitation mail again, all of it.")];
+  const signedIn = h("p", { class: "muted" }, "Sign in with the account of your organisation first. Then open the "
+    + "link from your mail again: this page keeps nothing.");
+  if (!ME) return [h("h1", {}, "Your invitation"), signedIn, h("a", { class: "button", href: "/login" }, "Sign in")];
+  const code = h("input", { name: "code", maxlength: 12, autocomplete: "one-time-code", inputmode: "text",
+    "aria-describedby": "code-help", required: true });
+  const out = h("div", { role: "status" });
+  const form = h("form", { novalidate: true, on: { submit: async ev => {
+    ev.preventDefault();
+    if (code.value.replace(/[\s-]/g, "").length !== 8) { fill(out, h("p", { class: "error" },
+      "The code has 8 characters.")); code.focus(); return; }
+    fill(out, h("p", {}, "Checking..."));
+    try {
+      const r = await call("propose", {}, { action: "redeem_invitation", invitation, token, code: code.value });
+      fill(out, outcome(r, { title: r.outcome === "applied" ? "Accepted" : "Not accepted" }));
+    } catch (e) {
+      fill(out, outcome({ outcome: "refused", reasons: [e.message], next: e.next }, { title: "Not accepted" }));
+    }
+  } } },
+    h("label", { for: "invite-code" }, "Code from your sponsor"),
+    Object.assign(code, { id: "invite-code" }),
+    h("p", { id: "code-help", class: "muted small" }, "8 letters and digits; your sponsor gives it to you by phone or in "
+      + "person. Five wrong codes end this invitation for you."),
+    h("button", { type: "submit" }, "Accept"));
+  return [h("h1", {}, "Your invitation"),
+    h("p", {}, "Accepting starts the access your sponsor arranged for you, until the end they set."), form, out];
+}
+
 async function viewScan(token) {
   const r = await call("scan", { token });
   const answer = r.unescorted
@@ -2505,6 +2713,11 @@ async function route() {
     fill(main, h("p", { class: "loading", role: "status" }, "Loading...")); }, 300);
   const [, view, arg] = hash.match(/^#\/([a-z]*)\/?(.*)$/) || [];
   try {
+    if (view === "invite") {                     // decision 0042: a person the records may not know yet
+      if (!ME) await refreshMe().catch(() => { ME = null; });
+      if (id === ROUTE_ID) show(viewInvite(decodeURIComponent(arg || "")));
+      return;
+    }
     if (view === "scan") {                       // public: try the session quietly, answer either way
       if (!ME) await refreshMe().catch(() => { ME = null; });
       else refreshNav();
@@ -2515,7 +2728,7 @@ async function route() {
     if (!ME) await refreshMe();
     else refreshNav();
     const views = { "": viewDesk, seats: viewSeats, access: viewMyAccess, pool: viewPool, groups: viewGroups, group: viewGroup, delegations: viewDelegations,
-      changes: viewChanges, change: viewChange, requests: viewRequests, request: viewRequest, migration: viewMigration, keys: viewKeys, secrets: viewSecrets, edges: viewEdges, people: viewPeople, person: viewPerson, graph: viewGraph, tree: viewTree, visits: viewVisits, visit: viewVisit, broker: viewBroker, api: viewApi };
+      changes: viewChanges, change: viewChange, reviews: viewReviews, requests: viewRequests, request: viewRequest, migration: viewMigration, keys: viewKeys, secrets: viewSecrets, edges: viewEdges, people: viewPeople, person: viewPerson, graph: viewGraph, tree: viewTree, visits: viewVisits, visit: viewVisit, broker: viewBroker, api: viewApi };
     const out = await (views[view] || viewDesk)(arg ? decodeURIComponent(arg) : undefined);
     if (id === ROUTE_ID && out) {
       show(out.render);

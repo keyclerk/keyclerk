@@ -60,6 +60,7 @@ type Entry struct {
 	Contact     string            // a role mailbox or an https page for this entry, shown when an answer is late
 	App         map[string]string // the application this entry gives access to, per language (point 50)
 	Team        map[string]string // the application's owner team, per language
+	SendsFrom   string            // the domain the home's own mail (the invitation) comes from, named in advance (0036 L3)
 }
 
 // Manifest is a verified manifest.
@@ -176,7 +177,7 @@ func (v *Verifier) entry(x any, homeKeyID string, h Home, logos map[string]Logo)
 		return Entry{}, refuse("bad_fields", "an entry id is 1 to 48 of a-z, 0-9 and -")
 	}
 	pub, ok := e["public"].(map[string]any)
-	if !ok || !keysWithin(pub, []string{"titles", "notice", "broker_hosts", "wait_days", "organisation", "listed"}, "logo", "contact", "application", "team") {
+	if !ok || !keysWithin(pub, []string{"titles", "notice", "broker_hosts", "wait_days", "organisation", "listed"}, "logo", "contact", "application", "team", "sends_from") {
 		return Entry{}, refuse("bad_fields", "an entry's public part has titles, notice, broker_hosts, wait_days, "+
 			"organisation and listed, and may have a logo")
 	}
@@ -254,6 +255,14 @@ func (v *Verifier) entry(x any, homeKeyID string, h Home, logos map[string]Logo)
 			return Entry{}, refuse("bad_fields", "an entry's contact is a role mailbox (access@, help@ and the like) or an https page")
 		}
 		out.Contact = s
+	}
+	if sf, present := pub["sends_from"]; present {
+		s, _ := sf.(string)
+		if !hostRe.MatchString(s) || len(s) > 253 || s == v.LobbyHost || strings.HasSuffix(v.LobbyHost, "."+s) {
+			return Entry{}, refuse("bad_fields", "sends_from is the domain the organisation's own mail comes from, in lower "+
+				"case, never the lobby's")
+		}
+		out.SendsFrom = s
 	}
 	if lg, present := pub["logo"]; present {
 		sha, logo, rr := checkLogo(lg, h)

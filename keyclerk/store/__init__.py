@@ -171,7 +171,9 @@ def check_side(kind: str, key: str, record=None) -> None:
     elif kind == "engagement_details":            # decision 0038 point 3: an engagement's attributes, erasable
         from keyclerk import engagements
         errs = engagements.detail_errors(record)
-        if errs or record.get("engagement_id") != key:
+        import re
+        if errs or not (record.get("engagement_id") == key
+                        or re.fullmatch(re.escape(str(record.get("engagement_id"))) + r"\.[0-9a-f]{16}", key)):
             raise StoreRefused(f"engagement details {key[:40]}: " + (errs[0] if errs else "filed under another id"))
     elif kind == "notes":                         # decision 0038: why something happened, filed under its record's id
         from keyclerk import notes
@@ -179,6 +181,14 @@ def check_side(kind: str, key: str, record=None) -> None:
                 or not isinstance(record["text"], str) or len(record["text"]) > 2000 \
                 or not isinstance(record["salt"], str) or len(record["salt"]) != 32:
             raise StoreRefused("a note is {salt, code, text}, its code from keyclerk.notes.CODES, filed under the record id")
+    elif kind in ("invitation_codes", "invitation_tries", "invitation_waiting"):   # decision 0042
+        import re
+        shape = {"invitation_codes": {"invitation", "code", "until"}, "invitation_tries": {"n"},
+                 "invitation_waiting": {"invitation", "person", "token", "at", "amr", "idp"}}[kind]
+        if set(record) != shape or (kind != "invitation_tries" and record.get("invitation") != key) or (
+                kind == "invitation_tries" and not (isinstance(record["n"], int) and 0 <= record["n"] <= 100
+                                                    and re.fullmatch(r"[A-Za-z0-9_-]+\.[!-~]+", key))):
+            raise StoreRefused(f"{kind} {key[:40]}: {', '.join(sorted(shape))}, filed under the invitation")
     elif kind == "lobby_requests":                # issue #21: a request taken in from the lobby, filed under its reference
         from keyclerk.lobby import intake
         errs = intake.record_errors(record, key)

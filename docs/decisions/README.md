@@ -44,3 +44,5 @@ using KeyClerk (adoption, configuration, which plugins it enables) in its own re
 | [0036](0036-one-lobby-for-many-homes.md) | One lobby for many homes: a shared public entry for onboarding, without a shared trust domain (draft) |
 | [0037](0037-private-individuals-transport-belongings-and-relations.md) | Private individuals, transport, what people bring, what they hold, and who they come with |
 | [0038](0038-people-engagements-and-the-lease-state-machine.md) | People, engagements and the lease state machine: KeyClerk's first slice of 0032 (draft, reviewed) |
+| [0039](0039-rolling-leases-under-an-edge-ceiling.md) | Rolling leases under an edge's ceiling (draft, #53) |
+| [0040](0040-where-partners-reach-the-desk.md) | Where partners reach the desk (draft) |

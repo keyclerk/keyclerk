@@ -426,3 +426,99 @@ def test_the_desk_serves_its_icons_from_the_brand(server):
             assert b"<style" not in body and b"<script" not in body, f"{path}: no style or script (CSP)"
     page = (UI / "index.html").read_text(encoding="utf-8")
     assert 'href="/favicon.svg"' in page and 'href="/apple-touch-icon.png"' in page
+
+
+def test_every_desk_action_is_in_the_contract():
+    """The live walk of 2026-12-03 found the 0042 and 0043 actions (and four older ones) missing from the contract: the
+    desk refused them over HTTP although the desk itself took them. Every action the desk takes has its request."""
+    from keyclerk import desk as desk_module
+    schemas = api.contract()["components"]["schemas"]
+    assert [a for a in desk_module.ACTIONS if f"Request_{a}" not in schemas] == []
+
+
+@pytest.mark.parametrize("body", [
+    {"action": "invite", "request": "r-27cb84fbfc6f7f8b", "kind": "partner_staff",
+     "organisation": "http://localhost:8189/realms/org-north", "end": "2027-03-31T00:00:00Z"},
+    {"action": "approve_invitation", "invitation": "IV-0001"},
+    {"action": "redeem_invitation", "invitation": "IV-0001", "token": "abc_DEF-123", "code": "ABCD 2345"},
+    {"action": "confirm_redemption", "invitation": "IV-0001", "code": "ABCD2345"},
+    {"action": "cancel_invitation", "invitation": "IV-0001"},
+    {"action": "accept_invitation", "engagement": "E-0a1b2c3d4e5f"},
+    {"action": "renew_engagement", "engagement": "E-0a1b2c3d4e5f", "end": "2027-06-30T00:00:00Z"},
+    {"action": "name_sponsor_deputy", "deputy": "idp:a001-ada", "end": "2027-06-30T00:00:00Z"},
+    {"action": "end_sponsor_deputy", "deputy_id": "SD-0a1b2c3d4e5f"},
+    {"action": "review_membership", "membership_id": "M-a-0001", "reason": "still needed"},
+    {"action": "exclude_edges", "edges": ["edge-1", "edge-2"], "reason": "one site at a time"},
+    {"action": "end_edge_node", "edge_id": "edge-1", "node_key": "ab" * 32},
+])
+def test_the_web_apps_bodies_match_the_contract(body):
+    api.raise_contract_errors(body)          # what app.js and the edge CLI send passes the contract
+
+
+# --- every desk action over HTTP (live walk 2026-12-03: whole flows passed the unit tests and failed over HTTP) ----
+
+_CANDIDATES = ("x1", "idp:7c1f-ann", "office-staff", "ab" * 32, "0" * 16, "ab" * 64, "A" * 87, "abcdefgh",
+               "ABCD2345", "r-0000000000000001", "visitor", "low", "2027-01-04", "1")
+
+
+def _sample(s, comps):
+    """A minimal value the schema accepts: required fields only, the first enum, a candidate matching a pattern."""
+    if "$ref" in s:
+        return _sample(comps[s["$ref"].rsplit("/", 1)[1]], comps)
+    if "const" in s:
+        return s["const"]
+    if "enum" in s:
+        return s["enum"][0]
+    for k in ("anyOf", "oneOf"):
+        if k in s:
+            return _sample(next(x for x in s[k] if x.get("type") != "null"), comps)
+    t = s.get("type")
+    if t == "object" or "properties" in s:
+        return {k: _sample(s["properties"][k], comps) for k in s.get("required", [])}
+    if t == "array":
+        n = max(1, s.get("minItems", 0))
+        first = _sample(s["items"], comps)
+        if s.get("uniqueItems") and isinstance(first, str):
+            return [first + str(i) if i else first for i in range(n)]
+        return [first] * n
+    if t == "integer":
+        return max(1, s.get("minimum", 1))
+    if t == "number":
+        return max(1, s.get("minimum", 1))
+    if t == "boolean":
+        return False
+    if s.get("format") == "date-time":
+        return "2027-01-04T00:00:00Z"
+    if "pattern" in s:
+        return next(c for c in _CANDIDATES if re.fullmatch(s["pattern"], c))
+    return "reason for the walk"[:s.get("maxLength", 300)]
+
+
+def test_every_desk_action_reaches_the_desk_over_http(server):
+    """Each action the desk takes, posted as the web app does, passes the contract and gets the desk's own answer
+    (applied, pending, refused, or a desk error), never the contract's "invalid"."""
+    from keyclerk import desk as desk_module
+    base, _ = server
+    comps = C["components"]["schemas"]
+    wrong = []
+    for action in desk_module.ACTIONS:
+        body = _sample(comps[f"Request_{action}"], comps)
+        api.raise_contract_errors(body)                     # the sample itself is one the contract accepts
+        code, _, raw = req(base, "POST", "/api/v1/changes", body, cookie="ann", csrf="csrf-ann")
+        out = json.loads(raw)
+        if code == 200:
+            validate(out, "ChangeResult")
+        else:
+            validate(out, "Error")
+            if out["error"]["code"] in ("invalid", "not_found", "not_allowed", "csrf", "unsupported_media"):
+                wrong.append((action, code, out["error"]["message"][:120]))
+    assert not wrong, wrong
+
+
+def test_the_web_app_knows_the_desks_own_signature_reason():
+    """Live walk 2026-12-03: the desk reworded SIGN_OWN and the web app's pattern no longer matched, so every change
+    waiting only for its proposer's signature said "someone else's key completes it" and offered "ask for a key"."""
+    from keyclerk import desk as desk_module
+    js = (UI / "app.js").read_text(encoding="utf-8")
+    pattern = re.search(r"const SIGN_OWN = /(.+?)/;", js).group(1)
+    assert re.search(pattern, desk_module.SIGN_OWN), (pattern, desk_module.SIGN_OWN)

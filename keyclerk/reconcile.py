@@ -575,7 +575,10 @@ def run_once(args, at: datetime | None = None, target: KeycloakTarget | None = N
                 if isinstance(rev, int) and (rev != mark or resign or mark_history(raw_mark) < hv) \
                         and hasattr(target, "set_high_water"):
                     target.set_high_water(sign_mark(mkey, args.realm, rev, hv))
-        state.observed(target.read_full() if args.apply else have)
+        after = target.read_full() if args.apply else have
+        if args.apply:
+            _read_back(run, plan, res, after)
+        state.observed(after)
         if log_ids is not None and args.apply:            # phase 2: people seen through their attribute get linked
             run["findings"] = run.get("findings", []) + target.link_subjects(log_ids["signer"], want)   # never on a dry run
         names, mails = getattr(target, "usernames", {}) or {}, getattr(target, "emails", {}) or {}
@@ -624,6 +627,28 @@ def _from_log(args, target):
         src.close()
         raise
     return doc, head, LogTarget(target, ids), {"store": src.store, "signer": signer, "source": src}
+
+
+def _read_back(run: dict, plan: dict, res: dict, after: set) -> None:
+    """What the broker holds after the run, against what the run did (decision 0036, H15 and H19): a removal it made
+    that is still there, or an addition it made that is not, is a finding and an alert, never a silent success. The
+    next run plans it again; the alert says the broker did not keep what it was told."""
+    removed = {tuple(r) for r in res.get("removed", [])}
+    added = {tuple(r) for r in res.get("added", [])}
+    stuck = sorted(r for r in removed if r in after)
+    absent = sorted(r for r in added if r not in after)
+    run["read_back"] = {"removed": len(removed), "still_present": len(stuck), "added": len(added),
+                        "not_present": len(absent)}
+    if not (stuck or absent):
+        return
+    run["findings"] = run.get("findings", []) + (
+        [{"group": g, "anchor": a, "why": "removed by this run, still a member when read back"} for g, a in stuck]
+        + [{"group": g, "anchor": a, "why": "added by this run, not a member when read back"} for g, a in absent])
+    if stuck:   # a removal that did not take is the one that matters: someone keeps access the records ended
+        run["alert"] = (f"{len(stuck)} removals did not take: still members when read back after the run. The next run "
+                        "removes them again; if this repeats, look for a second writer to the broker's groups")
+    else:
+        run["alert"] = run.get("alert") or f"{len(absent)} additions not present when read back after the run"
 
 
 def _finish_removals(state: State, target, at: datetime) -> None:

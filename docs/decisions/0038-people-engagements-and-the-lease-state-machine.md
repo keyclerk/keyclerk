@@ -423,8 +423,46 @@ slices. The SOAR remains named as `by`.
   19's proposal flow exists, only the root makes an engagement (signer, from the change's entry), its start at most
   seven days before signing; a migrated one ends within twelve months; `engagement_kinds` are fixed once an engagement
   exists; confirmers are the root or a named approver (point 26's wording), with their own proof. Open: N61's cost and
-  reach beyond group membership (R9, R13), erased details at the signer (R14), `end_engagement` (R16), details stored
-  before judgement (R18).
+  reach beyond group membership (R9), erased details at the signer (R14). Done in 0.32.0: N61 scoped to a change
+  that can reach a group's members (R13), `end_engagement` (R16), details staged until the log vouches (R18).
+
+## Build notes (slice 1b, 0.32.0)
+- The model grew first (point 31): a second engagement of the same person, and the variants "a grant moved between
+  engagements" (breaks N59) and "a raise accepted while suspended" (breaks N61); the rule as drafted holds all.
+- Activations: the log kind `activations` `{activation_id, engagement, anchor, at, amr, acr?}` and the desk action
+  `accept_invitation`. An invitation is an engagement whose details carry `accept_by`; until its own person accepts
+  it, once, before `accept_by` (N20, N22), every record resting on it has no access (the bound "invitation not
+  accepted"; N60 does not count it, so the records are made before the acceptance). The acceptance holds only if the
+  engagement's effective end is ahead, no suspension holds and the sign-in shows a second factor (an RFC 8176 `amr`
+  or the passkey `acr`), at the desk and at the signer (`engagements.activation_errors`, N19). An engagement
+  without `accept_by` (employees, migrated ones) needs no acceptance.
+- The state (section 4): `lifecycle.derive` gives archived, offboarded, suspended, expired, recert, active or invited
+  from the records and the clock, every reason that holds, and the state by N24's precedence; the person page shows
+  it, and the invited person accepts there. "proposed" and "reactivation" are unsigned changes, shown from the
+  pending list.
+- The conformance set (point 30), states only: `tools/gen_lifecycle_conformance.py` writes
+  `tests/conformance/lifecycle.json`, the drafted model's reachable states keyed as point 30 says, each mapped onto
+  engine records (a tick is a day); `tests/test_lifecycle_conformance.py` derives each and compares access. Of 1066
+  cases 404 are compared; the others hold a condition the engine does not model yet (a coordinator, the affiliation
+  claim, a lost second factor at a lift), each a reviewed exception with its reason; the states before an engagement
+  are counted. Since 2026-12-03 the case key also holds an open review and who stayed silent (two states with
+  different futures shared a case before: 1082 cases now).
+- Transitions and counterexamples (2026-12-03): each step from a kept state that a person signs becomes a change the
+  engine judges with its own check (an activation, a lift, a renewal, a details change, a deputy, the history guard,
+  or the access derived after it); 1248 transitions, of which 258 are compared and agree, the rest under a reviewed
+  exception (a misuse flag the engine keeps as the suspension itself, so a lift ends it; a deputy's finer escalation
+  window; the state exceptions above); the clock's and the environment's steps are counted. Each broken variant's
+  first violating step is a must-refuse case (27, found by the model's own breadth-first order, stopping once its
+  properties broke); all compared ones are refused; ErasureHold and KillVisible are kept as `slice: later`.
+- Hand-written multi-party cases: a second sponsor renews, a suspended reviewer renews, a sponsor approves their own
+  invitation, a conversion changes the kind: all refused; a pool manager's own seat is refused by the self-add rule
+  (tests/test_seats.py).
+- Since: "disabled" as a state of its own (a coordinator's engagement whose pools in its organisation, or a
+  partner_staff engagement whose seats, all wait for the list's confirmation past its grace, N26); N25 at
+  redemption (an invitation proposed before the person's earlier engagement in that organisation ended, or was
+  ended early, is refused: the sponsor proposes a new one).
+- Since: N23 and L2, by decision 0043 (engagement renewal, and the sponsor's deputy).
+- Since: the proposal flow of point 19 and a lobby request accepted into an engagement (#21), by decision 0042.
 
 ## Changelog
 - 2026-11-29 Drafted for roadmap step 23 from 0032, 0035 and the code as it stands.

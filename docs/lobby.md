@@ -73,12 +73,23 @@ lobby:
   enc_key_files: [/etc/keyclerk/lobby-enc.key]     # X25519 keys, the current one first
   data_protection_group: privacy-office      # who answers data-protection requests (the DPO); the root otherwise
   keep_closed_days: 90                       # then a closed request keeps only its reference, kind, state and dates
+  mail:                                      # the home's own mail; without it the home mails nothing
+    from: access@example.org                 # its domain is the entries' sends_from (checked at start)
+    smarthost: smtp.example.org:587          # STARTTLS required; 465 is implicit TLS
+    user: keyclerk
+    password_file: /run/secrets/smtp         # never in the configuration
   entries:                                   # what this home offers; the desk publishes them
     - id: private-contractors
       group: partners                        # whose member managers decide its requests; the root otherwise
-      public: {titles: {en: Private contractor access}, wait_days: 5, ...}
+      public: {titles: {en: Private contractor access}, wait_days: 5, sends_from: example.org, ...}
       routing: {kind: open, values: []}
 ```
+`sends_from` names the domain the home's own mail comes from: the invitation (always, with its link; the code
+never goes by mail) and, for a requester who asked for it on the form, a short note on each status change that says
+only that there is news and where to read it. The lobby shows it on the entry's
+page, in the code mail and on the confirmation ("the organisation writes to you from an address at example.org; the
+lobby never sends an invitation itself"), so the home's mail is expected, not taken for phishing. Lower case, and never
+the lobby's own host.
 The desk keeps each request beside its records (erasable, never in the change log) before it saves the pull's
 position or acknowledges it, shows it under Home, "Needs you", to the people who decide it (data-protection requests
 first, with their legal due date), and publishes every status at its next poll, again until the lobby takes it. An

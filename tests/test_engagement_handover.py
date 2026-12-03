@@ -72,8 +72,8 @@ def test_details_that_do_not_match_the_digest_are_refused(rig):
     desk, _ = rig                                 # end to end: details altered beside the desk never reach the signer
     doc = desk.store.load()
     e = G.make(desk.store, DIRK, STAFF)
-    desk.store.aside_put("engagement_details", e["engagement_id"],
-                         {**desk.store.aside_get("engagement_details", e["engagement_id"]), "end": day(4000)})
+    key = G.staged_key(e["engagement_id"], e["digest"])           # where it waits until the log vouches (R18)
+    desk.store.aside_put("engagement_details", key, {**desk.store.aside_get("engagement_details", key), "end": day(4000)})
     doc.setdefault("engagements", []).append(e)
     with pytest.raises(SignerRefused, match="with its details"):
         _commit(desk, doc)
@@ -125,6 +125,9 @@ def test_the_signer_itself_refuses_access_past_its_engagement_n60(rig):
     doc["memberships"].append(_membership(doc, e["engagement_id"], end=day(60), mid="M-handover3"))
     with pytest.raises(SignerRefused, match=r"\(N60\)"):
         _commit(desk, doc)
+    assert G.details(desk.store, e) is None                     # R18: a refused change leaves no details behind
+    doc["engagements"][-1] = e = G.make(desk.store, DIRK, {**STAFF, "end": day(30)})
+    doc["memberships"][-1]["engagement"] = e["engagement_id"]
     doc["memberships"][-1]["end"] = day(20)
     _commit(desk, doc)
     doc = desk.store.load()

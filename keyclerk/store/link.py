@@ -70,7 +70,8 @@ ZERO = "0" * 64
 SIDE_KINDS = ("visits", "visit_events", "badges", "proof_tokens", "genesis_yaml",    # not in the log
               "anchor_map", "anchor_idp",                                          # decision 0028: the mapping, erasable
               "notes", "engagement_details",                                       # decision 0038: erasable
-              "lobby_requests")                                                    # issue #21: lobby intake, erasable
+              "lobby_requests",                                                    # issue #21: lobby intake, erasable
+              "invitation_codes", "invitation_tries", "invitation_waiting")        # decision 0042, erasable
 PROOF_KINDS = ("approval_proofs", "proposal_proofs")
 HEAD_FIELDS = ("realm", "home", "connected_organisations", "root", "retired_places", "situation_feeds", "ha",
                "engagement_kinds")                                         # decision 0038 point 5

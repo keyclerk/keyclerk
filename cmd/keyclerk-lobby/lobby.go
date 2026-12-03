@@ -140,11 +140,11 @@ type Lobby struct {
 
 	dayKeys  map[string][]byte // memory only: day -> key for codes and counters (point 39)
 	pendings map[string]*pending
-	links    map[string]string   // link id -> session id
-	kept     map[string]*kept    // keep id -> references a done page may mail
-	dones    map[string]*doneFor // session id -> the last completed request, for GET /{lang}/done
-	attempts map[string]*attempt // session id -> the address typed, sealed under the session, for the code page
-	counts   map[string]int      // day- or hour-keyed counters, HMAC-named
+	links    map[string]string         // link id -> session id
+	kept     map[string]*kept          // keep id -> references a done page may mail
+	dones    map[string]*doneFor       // session id -> the last completed request, for GET /{lang}/done
+	attempts map[string]*attempt       // session id -> the address typed, sealed under the session, for the code page
+	counts   map[string]map[string]int // per day: day- or hour-keyed counters, HMAC-named; today and yesterday only
 }
 
 // NewLobby loads the store and wires the verifier to the persisted serials.
@@ -152,7 +152,7 @@ func NewLobby(key ed25519.PrivateKey, homes []Home, host, baseURL string, routin
 	mailer Mailer, b Budgets, clock func() time.Time) (*Lobby, error) {
 	l := &Lobby{key: key, keyID: kccanon.KeyID(kccanon.PublicHex(key)), store: store, budgets: b, mailer: mailer,
 		baseURL: strings.TrimRight(baseURL, "/"), clock: clock, dayKeys: map[string][]byte{},
-		pendings: map[string]*pending{}, links: map[string]string{}, counts: map[string]int{}, accept: map[string]bool{},
+		pendings: map[string]*pending{}, links: map[string]string{}, counts: map[string]map[string]int{}, accept: map[string]bool{},
 		kept: map[string]*kept{}, theme: mustTheme(nil), dones: map[string]*doneFor{},
 		attempts: map[string]*attempt{},
 		metrics:  NewMetrics()}

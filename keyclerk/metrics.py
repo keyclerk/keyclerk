@@ -38,6 +38,8 @@ SPEC: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "keyclerk_reconcile_failed": ("gauge", "1 when the reconciler's last run errored or refused. Alert: 1.", ()),
     "keyclerk_reconcile_logout_refused": ("gauge", "Removed people the broker refused to log out in the last run "
                                           "(the writer may not manage users). Alert: above 0.", ()),
+    "keyclerk_reconcile_removals_not_taken": ("gauge", "Removals the last run made that were still in the broker when read "
+                                              "back (a second writer). Alert: above 0.", ()),
     "keyclerk_edge_pulls_total": ("counter", "Bundle pulls by edges by result (served, refused).", ("result",)),
     "keyclerk_edge_incidents_total": ("counter", "Edge incidents by kind. Alert: attestation_failed, any.",
                                       ("kind",)),

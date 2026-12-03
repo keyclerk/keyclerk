@@ -344,7 +344,42 @@ failed in real browsers (a SameSite=Strict cookie is not sent when a mail app op
     L15): `answered` joins the final states, for a data-protection request or a partner report handled; `approved`
     would read as a grant.
 
+## The register's open findings (the maintainer's decision round, 2026-11-30)
+The seam checker (`tools/check_lobby_seams.py`) listed sixteen findings on the register. Answered, or settled by a
+precedent, the same day:
+- **L3/H9 and L3/H11, two senders and a second mailbox proof.** Both senders stay. The lobby's pages and its code mail
+  name the home's sending domain in advance ("the organisation will send you an invitation from ..."); 0035 point 19
+  reads "one sending domain per party". The home keeps its own mailbox proof: the lobby's attestation is the lowest
+  evidence a home takes (H1), so an account never rests on it alone. Built on the 0.32 branch (2026-12-01): an entry's
+  `sends_from`, shown on its page, in the code mail and on the confirmation.
+- **L2/L4, rate limits without the address.** Counted by a keyed hash of the address under a key the lobby rotates
+  daily (point 6 keeps no address). Built since slice 2; on the 0.32 branch the counters also go with their day key (today and
+  yesterday only), so a flood cannot grow the lobby's memory.
+- **0036.2 against 0035.15b, packages across homes.** A package is a home's (its sponsor approves it); a cross-home
+  offer shows one package per home together.
+- **H8/L4, renewing an existing person.** The home matches a lobby request to a person by its keyed fact hash (0032 N1),
+  the address one fact among others.
+- **G3, the home's encryption key at the lobby.** Rotated as the lobby key is (docs/lobby.md): the home publishes its
+  next key in a signed manifest and keeps the old one a week; `enc_key_files` already holds several, the current one
+  first.
+- **H13, H14 and P2, retention outside the homes.** Each target's record declares its retention rule and who answers
+  for it (the deployment's DPO); the desk sends no personal data to a target without one; deprovisioning calls the
+  connector's erasure where it has one. A sponsor's copies follow the engagement's end plus a stated period. Built in
+  the connector contract on the 0.32 branch (2026-12-01): `boundary: outside` with personal data requires
+  `retention {rule, owner, days}` or nothing is applied, and `erase` is the erasure operation. The sponsor's period is
+  stated in the deployment's privacy notice until engagements carry it.
+- **H15 and H19, changes without a read-back.** The reconciler reads the target after a revocation or a leaver change
+  and raises an incident when it differs. Built for the broker on the 0.32 branch (2026-12-01): memberships are read
+  back after each run, and a logout is read back for sessions left; downstream targets follow with their connectors.
+- **G1 and X1, facts to establish per deployment.** Who may end a partner agreement early is the agreement's legal
+  owner's to say; whether two homes tell each other about an organisation they share is for their operators to agree
+  (N1 keeps no cross-home index). KeyClerk records the answer; it does not assume one.
+- **P1 and W1, inbound paths into a home.** Deferred: the desk reached by partners and the wallet verifier are one
+  question (what a home declares as public). Prior art, a model of three placements and an adversarial review come first
+  (a decision to draft).
+
 ## Changelog
+- 2026-11-30 The register's open findings answered or deferred (section above).
 - 2026-11-28 Draft, with its adversarial review, from the maintainer's question.
 - 2026-11-28 Prior art (identity governance, PIAM, visitor management, federation discovery, outbound-only relays):
   points 4a, 6a, 10a and 13, Q4.

@@ -59,8 +59,14 @@ def test_the_active_node_is_on_record_and_a_change_is_an_incident(edge_server, m
     k1 = _two_nodes(desk, monkeypatch)
     assert _report(base, EDGE_KEY, {"by": "witness", "at": "2026-11-04T08:00:00Z"})[0] == 200
     assert desk.edge_store.state("plant-a")["active_node"] == E.key_id(k1) and "node_promoted" not in _kinds(desk)
+    k1_id, n2 = E.key_id(k1), E.key_id(E.public_hex(NODE2))
+    desk._node_seen("plant-a", k1_id, last_pull=E._iso(desk.clock()))          # node 1 still pulls
     assert _report(base, NODE2, {"by": "local_witness", "at": "2026-11-04T08:30:00Z"})[0] == 200
-    assert desk.edge_store.state("plant-a")["active_node"] == E.key_id(E.public_hex(NODE2))
+    assert desk.edge_store.state("plant-a")["active_node"] == k1_id             # 0041: its word alone fences nothing
+    assert "activation_conflict" in _kinds(desk) and "node_promoted" not in _kinds(desk)
+    desk._node_seen("plant-a", k1_id, last_pull=E._iso(desk.clock() - timedelta(hours=1)))   # node 1 went silent
+    assert _report(base, NODE2, {"by": "local_witness", "at": "2026-11-04T08:31:00Z"})[0] == 200
+    assert desk.edge_store.state("plant-a")["active_node"] == n2
     assert "node_promoted" in _kinds(desk)
 
 

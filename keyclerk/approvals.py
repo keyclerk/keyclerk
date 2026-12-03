@@ -38,6 +38,9 @@ KEYED = (("memberships", "membership_id"), ("delegations", "delegation_id"), ("g
          ("approvers", "approver_id"), ("badges", "badge_id"),
          ("edges", "edge_id"), ("person_keys", "key_id"), ("edge_visit_leases", "lease_id"),   # decision 0014: every kind
          ("edge_rotations", "rotation_id"),                    # the desk adds approved_by to (Desk._with_approvals)
+         ("edge_node_ends", "end_id"),                         # 0041
+         ("engagement_renewals", "renewal_id"), ("sponsor_deputies", "deputy_id"),       # 0043: the reviewer's word
+         ("invitations", "invitation_id"), ("invitation_approvals", "approval_id"),   # 0042: each by its actor's proof
          ("situations", "situation_id"), ("surge_packages", "package_id"), ("leases", "lease_id"),   # and the kinds whose
          ("review_decisions", "decision_id"),                  # 0.29 review R3, R4: a keep is signed and keyed
          ("engagement_confirmations", "confirm_id"))           # 0038 review R7: the confirmer's own word
@@ -45,10 +48,15 @@ KEYED = (("memberships", "membership_id"), ("delegations", "delegation_id"), ("g
 MAX_ARCHIVED_KEYS = 64
 
 
+SIGNER_FILLED = {"invitation_approvals": ("token_hmac", "code_hmac")}   # 0042: the signer fills them at signing, from
+                                                                       # secrets the approver never sees
+
+
 def _bare(kind: str, rec: dict) -> dict:
     if kind == "suspensions":
         return {**{k: v for k, v in rec.items() if k != "lifted"}, "lift": True}
-    return {k: v for k, v in rec.items() if k != "approved_by"}
+    drop = ("approved_by", *SIGNER_FILLED.get(kind, ()))   # what the approver signs is what they saw (walk 2026-12-03:
+    return {k: v for k, v in rec.items() if k not in drop}  # a proof over the placeholders never matched the filled record)
 
 
 def statement(realm: str, items: list[tuple[str, dict]], by: str, purpose: str = "approval") -> str:
@@ -212,6 +220,10 @@ def needs_proposal_proof(doc: dict, kind: str, rec: dict, policy: dict) -> bool:
         return True
     if kind == "engagement_confirmations":             # 0038 R7: what powers a migrated engagement is signed by
         return True                                    # the confirmer, never only written by the desk
+    if kind in ("invitations", "invitation_approvals"):  # 0042 point 2: a taken-over desk invites in nobody's name
+        return True
+    if kind in ("engagement_renewals", "sponsor_deputies"):  # 0043: a renewal and a deputy are the signer's own word
+        return True
     if kind == "memberships" and D.effective_risk(doc, str(rec.get("group"))) in set(pol.get("classes") or []):
         return True
     if pol.get("root"):

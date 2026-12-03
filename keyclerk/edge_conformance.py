@@ -25,7 +25,7 @@ from keyclerk import edge as E
 
 FAMILIES = ("statements", "ceilings", "ended", "unlock", "module_bytes", "requests", "email", "ceiling_hours", "reports", "relays",
             "trusted_time", "time", "ratchet", "start_time", "site", "ssh_fingerprint", "unlock_binding", "unlock_receipt",
-            "site_pin")
+            "site_pin", "rolling_window")
 
 
 def verdict(family: str, c: dict) -> dict:
@@ -118,6 +118,10 @@ def verdict(family: str, c: dict) -> dict:
         t = E.trusted_time(E._ts(c["wall"]), E._ts(c["wall_at_verify"]) if c["wall_at_verify"] else None,
                            c["boot_at_verify"], c["boot"], c["same_boot"])
         return {"trusted": t["trusted"].strftime("%Y-%m-%dT%H:%M:%SZ"), "skewed": t["skewed"], "live": t["live"]}
+    if family == "rolling_window":               # edge protocol 1.8 (#53)
+        f, u = E.roll_window(c["hours"], E._ts(c["now"]), E._ts(c["start"]) if c["start"] else None,
+                             E._ts(c["end"]) if c["end"] else None)
+        return {"from": E._iso(f), "until": E._iso(u)}
     if family == "ceiling_hours":
         return {"hours": E.ceiling_hours(E._ts(c["from"]), E._ts(c["until"]))}
     if family == "module_bytes":

@@ -161,3 +161,32 @@ func TestFormPostsAsRealBrowsersSendThem(t *testing.T) {
 		t.Errorf("Referrer-Policy %q", rp)
 	}
 }
+
+// Decision 0036 L2/L4: rate counters are keyed by an HMAC under a day key and live only as long as it does.
+func TestRateCountersLiveTwoDaysAtMost(t *testing.T) {
+	r := newRig(t)
+	l := r.l
+	*r.clock = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		if !l.count(3, "day", "addr", "a@example.org") {
+			t.Fatalf("count %d refused under the limit", i)
+		}
+	}
+	if l.count(3, "day", "addr", "a@example.org") {
+		t.Fatal("the fourth count passed a limit of three")
+	}
+	*r.clock = r.clock.Add(24 * time.Hour)
+	if !l.count(3, "day", "addr", "a@example.org") {
+		t.Fatal("a new day starts a new count")
+	}
+	*r.clock = r.clock.Add(48 * time.Hour)
+	l.count(3, "day", "addr", "b@example.org")
+	if len(l.counts) != 1 {
+		t.Fatalf("counters of days before yesterday are kept: %d days", len(l.counts))
+	}
+	for k := range l.counts[r.clock.Format("2006-01-02")] {
+		if strings.Contains(k, "example") {
+			t.Fatal("a counter names an address")
+		}
+	}
+}

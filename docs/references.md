@@ -60,6 +60,11 @@ contract an edge implements, has its own list: github.com/keyclerk/edge-protocol
 ### Data, interfaces and formats
 - [RFC8259] T. Bray, *The JavaScript Object Notation (JSON) Data Interchange Format*.
   <https://www.rfc-editor.org/rfc/rfc8259>
+- [RFC8176] M. Jones, P. Hunt, A. Nadalin, *Authentication Method Reference Values*: the sign-in's `amr`, which an
+  accepted invitation records to show a second factor. <https://www.rfc-editor.org/rfc/rfc8176>
+- [RFC3834] K. Moore, *Recommendations for Automatic Responses to Electronic Mail*: the home's mail to a lobby
+  requester is marked `Auto-Submitted: auto-generated`, so no auto-reply comes back.
+  <https://www.rfc-editor.org/rfc/rfc3834>
 - [JSONSCHEMA] JSON Schema, *Draft 2020-12*: the records, configuration and trust-input schemas.
   <https://json-schema.org/draft/2020-12>
 - [YAML] *YAML Ain't Markup Language, version 1.2.2*: the records and configuration as code.

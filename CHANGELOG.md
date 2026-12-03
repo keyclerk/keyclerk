@@ -3,6 +3,84 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.32.0 (2026-12-03)
+- Edge protocol 1.9: the bundle names a two-node edge's active node, and a node it does not name takes no new lease.
+  The desk moves the active node only when the recorded one is silent or ended, or on a verified break-glass
+  promotion; otherwise it raises `activation_conflict`. A new change, `end_edge_node` (the officer proposes, the
+  security officer completes), ends one node alone: it gets an ended notice naming only its key, stops and wipes.
+- Edge protocol 1.9: an officer may bind a person's bastion username and person keys in the ceiling (`bindings`), and
+  an edge refuses a lease with another username or an unbound key. `edge_cli fingerprint` gives a key's fingerprint to
+  compare with the person; `edge_cli ceiling --bind-user/--bind-key` writes the binding; the edges page lists bound
+  people whose sign-in changed and need a new ceiling. Leases and visit leases carry `ssh_key`.
+- An invitation: an engagement with `accept_by` gives no access until its own person accepts it, once, before the
+  deadline, with a second factor at sign-in and while the engagement still holds; the desk and the signer both judge
+  the acceptance (`accept_invitation`, the log kind `activations`). The person page shows each engagement's derived
+  state (invited, active, review due, suspended, ended early, expired) and an Accept button for the invited person.
+- `end_engagement`: the root, the security officer, the sponsor or the person ends an engagement now, with a reason
+  kept as a note outside the log; what rests on it ends with it. The ended details wait beside the current ones until
+  the change is signed, so a refused or waiting change leaves the engagement as it was.
+- An accepted lobby access request becomes an invitation: its sponsor proposes it, a manager of the entry's group
+  approves it (never the sponsor), and the signer keeps only HMACs of its link and its code. The requester gets the
+  link on their status page and the code from the sponsor by phone or in person; they sign in at the home, type the
+  code and accept, and one signed change makes their engagement, accepted, and closes the request as approved. Five
+  wrong codes end an invitation for that person; a sign-in without a verified address is confirmed by the sponsor.
+- An invitation is redeemed only through the organisation it names: a connected organisation records its identity
+  provider's alias at the broker (`broker_alias`), and the desk needs the `identity_provider` claim in the ID token
+  (a user session note mapper). Its sponsor, a manager of the entry's group or the root can cancel a pending
+  invitation; an invitation whose sponsor may no longer sponsor or whose organisation's agreement ended is void, and
+  the requester's status page then says, neutrally, that it is no longer valid. Tries to accept are rate-limited.
+- The home mails a lobby requester itself, from its own address (a new `lobby.mail` section: a smarthost with
+  STARTTLS): the invitation with its link once approved, and, for a requester who asked for it, a short note on each
+  status change. An account made at the home itself accepts only an individual's invitation that allows it.
+- The lifecycle conformance set (decision 0038 point 30) now holds transitions and counterexamples as well as
+  states: each step the model takes from a kept state is a change the engine judges with its own check (1248, of
+  which 258 compared, all agreeing), each broken variant's first violating step a case the engine must refuse (27),
+  and hand-written multi-party cases (a second sponsor, a suspended reviewer, a sponsor approving their own
+  invitation, a conversion). The case key now holds an open review, which had merged states with different futures.
+- An engagement shows as disabled while the pool behind it waits for its coordinator's confirmation, and an
+  invitation proposed before a person's earlier engagement in that organisation ended no longer brings them back:
+  the sponsor proposes a new one.
+- The lobby names the organisation's sending domain in advance (an entry's `sends_from`): on the entry's page,
+  in the code mail and on the confirmation, so the invitation is expected. Its rate counters now live only as long as
+  their day key.
+- A person's page lists their engagements: kind, organisation, sponsor, dates and state (active, migrated and not yet
+  confirmed, starts later, ended, details erased), with "End now" for the root, the security officer, the sponsor and
+  the person.
+- The reconciler reads the broker back after each run: a removal it made that is still there is a finding, an
+  alert and the metric `keyclerk_reconcile_removals_not_taken`; a logout that leaves a session stays queued and is
+  tried again.
+- An external's engagement can be renewed: its sponsor sets a later end, within the kind's cap, the organisation's
+  agreement and the sponsor's own engagement. When the sponsor stays silent past half the review window, the deputy
+  they named beforehand (or, without one, the root) may renew it once, briefly; after that the sponsor renews or the
+  access ends. A sponsor names a deputy with an end (`name_sponsor_deputy`).
+- Engagement reviews in the web app (decision 0043): a page lists the renewals due for you (as the sponsor, or once
+  escalated as their deputy or the root) with a Renew button, the deputies you named (name one, end one) and the
+  sponsors whose deputy you are; Home shows the renewals due under "Needs you". New route `GET /me/reviews`.
+- Rolling leases (#53, edge protocol 1.8): an officer who signs a ceiling with `rolling: true` lets a membership
+  longer than the ceiling reach the edge one window at a time; the bundle carries the membership's end as `ends`,
+  and an edge refuses a window past it. The desk raises `renewal_overdue` when a rolling edge misses a renewal, and
+  `edge_cli ceiling --rolling` writes such a ceiling.
+- A target outside the home that holds personal data declares its retention rule and who answers for it
+  (`retention: {rule, owner, days}`, `boundary: outside`); without one nothing is applied to it. A target may declare
+  the erasure capability (`erase`) for deprovisioning.
+- The API contract named none of the invitation and renewal actions (invite, approve, redeem, confirm, cancel, renew,
+  sponsor deputies), nor accept_invitation, review_membership, exclude_edges and end_edge_node, so the desk refused
+  them over HTTP; a test now checks every desk action has its request.
+- A refused invitation no longer leaves its lobby request naming an invitation that never was.
+- An approver's signature on an invitation's approval now holds: the code digests the signer fills in are not part of
+  what is signed.
+- A sign-in without the `identity_provider` claim is refused with that reason, no longer as "another organisation".
+  The claim's mapper is verified on Keycloak 26.8.2.
+- The signer judges N61 (no change raises a suspended person's access) only for a change that can reach a group's
+  members, not for edge records, visits and proofs, so a suspension no longer makes every signed change read the
+  whole records. A migrated engagement's details wait staged until the log vouches for them, and a change the signer
+  refuses leaves none behind.
+- A change that waits only for its proposer's own signature says so again ("Propose, then sign it", "waiting for your
+  signature") instead of "someone else's key completes it": the web app's pattern had drifted from the desk's reason.
+- A change waiting for its proposer's own signature named other approvers when the proposer's signature alone would
+  complete it (a root's confirmation of a migrated engagement, found in a deployment's run); it now names nobody else.
+  The page no longer calls every such change high risk: a confirmation needs the confirmer's own word.
+
 ## 0.31.4 (2026-12-01)
 - The release image is reproducible again: the image's build-time policy check (0.31.3) wrote Python bytecode,
   whose bytes differ from build to build, so the 0.31.3 image failed its reproducibility check and was not

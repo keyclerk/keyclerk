@@ -4,6 +4,11 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
+- 0.32.0: the external lifecycle end to end: a lobby request accepted into an invitation and an engagement through
+  the organisation's own sign-in (#21); activations, the derived state and the twelve rules with their conformance
+  set of states, transitions and counterexamples (#45 slice 1b); engagement renewal and the sponsor's deputy, with an
+  engagement reviews page; rolling leases (#53, edge protocol 1.8); bindings and the active node of a two-node edge
+  (edge protocol 1.9); every desk action checked over HTTP.
 - 0.31.4: the release image is reproducible again (0.31.3 has no image).
 - 0.31.3: the desk judges a lease against an edge's ceiling as the edge does (#53); the edges view shows the
   site key and the active node; an image build checks its compiled policies.
@@ -32,14 +37,17 @@ direction. It changes in the pull request that adds or moves an issue. Versions 
 - 0.25.0: the signed change log on SQLite as the source of truth (decision 0022).
 - 0.24.0: flattened groups per revision, a timeline per person, health, readiness and Prometheus metrics.
 - 0.23.0 and earlier: one signing mode, policy modules by hash, the checking signer, offline edges.
-- Edge protocol 1.0 to 1.7 (github.com/keyclerk/edge-protocol).
+- Edge protocol 1.0 to 1.9 (github.com/keyclerk/edge-protocol).
 
-## Next: 0.32.0
-1. #45 slice 1b: activations, the derived lease state machine, the twelve rules and their conformance set; a lobby
-   request accepted into an engagement end to end (#21).
-2. #53 Rolling leases: a lease that fits the edge's ceiling instead of being left out of the bundle.
-3. The rest of the desk's UX review: the full consequence list when a sponsor ends, the root's overview of every pool
-   and lease, a proposer's reason, deputies with an end and on the list confirmation.
+## Next: 0.32.x
+KeyClerk stays governance for Keycloak, built so that it can also serve beside another identity provider. For one
+release train the edge protocol stays at 1.9, the record kinds stay as they are, and the API only grows.
+1. A quickstart: one compose stack (Keycloak, desk, signer, lobby) and a scripted walk of invite, approve, accept,
+   renew, backup, restore and upgrade, run against the published image before each release.
+2. The rest of the desk's UX review: the full consequence list when a sponsor ends, the root's overview of every pool
+   and lease, a proposer's reason, and the list confirmation.
+3. Seams for another identity provider: endpoints from OIDC discovery, the anchor and roles claims set by
+   configuration, approval proofs as claims that must hold, and a records-only mode without broker writes.
 
 Receiving credentials from EU digital identity wallets (#46) and a proximity reader at the desk (#47) wait until
 Belgium publishes its wallet.

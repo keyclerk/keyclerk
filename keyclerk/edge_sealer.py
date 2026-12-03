@@ -501,7 +501,7 @@ class EdgeSealer:
         return ("basic", why) if why else ("assured", [])
 
     def seal_bundle(self, edge_id: str, serial: int, sealed_ceiling, policy: dict, attested: str,
-                    first_seen: dict | None, identity_map, quote=None, request=None) -> dict:
+                    first_seen: dict | None, identity_map, quote=None, request=None, active=None) -> dict:
         from keyclerk import edge as E
         from keyclerk import edge_grants, edge_records, policy_wasm
         if not isinstance(serial, int) or isinstance(serial, bool) or serial < 1:
@@ -541,13 +541,22 @@ class EdgeSealer:
                 except (TypeError, ValueError):
                     continue                           # a first-seen time that does not read is now
             got = edge_grants.entries(doc, cur, now, settings, ceiling, attested, names, seen)
+            if active is not None:                       # 1.9 (0041): only a node of this two-node edge is named
+                ids = {E.key_id(k) for k in edge_records.node_keys(cur)}
+                if not (isinstance(active, dict) and cur.get("node2") and active.get("node_key") in ids):
+                    raise EdgeRefused("active names a node of this edge, and only on an edge with two nodes")
+                try:
+                    active = {"node_key": active["node_key"], "since": E._iso(E._ts(active.get("since")))}
+                except (TypeError, ValueError):
+                    raise EdgeRefused("active.since: a time such as 2026-12-01T09:30:00Z") from None
             self._write("attested.json", {**self._read("attested.json"), edge_id: attested})   # what carried is held to
             out = E.build_bundle(edge_id, serial, now, settings["horizons"], got["leases"], got["visits"],
                                  got["revoked"], sealed_ceiling if ceiling else None, policy, self.key,
                                  governed_roles=[t["role"] for t in cur["targets"]], records_head=self._head(),
                                  dropped=got["dropped"] + [{"lease_id": None, "why": [w]} for w in why],
                                  unlock_limits={"max_minutes": int(settings["unlock_max_minutes"]),     # 1.7
-                                                "per_hour": int(settings["unlock_per_hour"])})
+                                                "per_hour": int(settings["unlock_per_hour"])},
+                                 active=active)
             self._write("serials.json", {**self._serials(), edge_id: serial})
             return {"bundle": out, "serial": serial, "leases": got["leases"], "visits": got["visits"],
                     "dropped": got["dropped"], "first_seen": seen, "why": why}
@@ -579,11 +588,18 @@ class EdgeSealer:
                 e = self._edge(doc, edge_id, now, ended_ok=True)
                 r = next((r for r in doc.get("admin_revocations", []) if r["id"] == edge_id and D._ts(r["at"]) <= now),
                          None)
-                if r is None:
+                if r is not None:
+                    at = D._ts(r["at"])
+                    return E.ended_notice(self.key, edge_id, at, r.get("reason") or r.get("reason_code", ""),   # 0038 H2
+                                          edge_records.node_keys(edge_records.current(doc, e, at)))
+                node = fields.get("node_key")                # 0041 point 3: one node ended alone, named alone
+                n = next((x for x in doc.get("edge_node_ends", []) if x["edge"] == edge_id and x["node_key"] == node
+                          and D._ts(x["at"]) <= now), None) if isinstance(node, str) else None
+                if n is None:
                     raise EdgeRefused(f"{edge_id} is not ended in the signer's records")
-                at = D._ts(r["at"])
-                return E.ended_notice(self.key, edge_id, at, r.get("reason") or r.get("reason_code", ""),   # 0038 H2
-                                      edge_records.node_keys(edge_records.current(doc, e, at)))
+                at = D._ts(n["at"])
+                keys = [k for k in edge_records.node_keys(edge_records.current(doc, e, at)) if E.key_id(k) == node]
+                return E.ended_notice(self.key, edge_id, at, n.get("reason", ""), keys)
             e = edge_records.current(doc, self._edge(doc, edge_id, now), now)
             if kind == "time":
                 return E.time_answer(self.key, edge_id, _nonce(fields), now)

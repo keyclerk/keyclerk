@@ -94,6 +94,10 @@
             "type": "string",
             "format": "date-time",
             "description": "decision 0038 point 11 (N27): when the agreement with this organisation ends; a bound on every engagement with it"
+          },
+          "broker_alias": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
           }
         }
       }
@@ -2241,6 +2245,50 @@
         }
       }
     },
+    "edge_node_ends": {
+      "type": "array",
+      "description": "one node of a two-node edge ended alone: it stops and wipes, the other node and the edge stay (decision 0041)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "end_id",
+          "edge",
+          "node_key",
+          "by",
+          "approved_by",
+          "at"
+        ],
+        "properties": {
+          "end_id": {
+            "type": "string"
+          },
+          "edge": {
+            "type": "string"
+          },
+          "node_key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "by": {
+            "type": "string"
+          },
+          "approved_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "ha": {
       "type": "object",
       "description": "the core's high availability (decision 0031 point 3): the log's origin, the commit witness's cosigner vkey, and the signer nodes that may hold the records key; absent: HA is off",
@@ -2804,6 +2852,279 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      }
+    },
+    "activations": {
+      "type": "array",
+      "description": "an invited person accepts their engagement, once, before its accept_by, with a second factor at sign-in (decision 0038 slice 1b)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activation_id",
+          "engagement",
+          "anchor",
+          "at",
+          "amr"
+        ],
+        "properties": {
+          "activation_id": {
+            "type": "string"
+          },
+          "engagement": {
+            "type": "string"
+          },
+          "anchor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amr": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "acr": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "idp": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "invitations": {
+      "type": "array",
+      "description": "an invitation from the lobby: the engagement it will make, minus the person; proposed by its sponsor (decision 0042)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invitation_id",
+          "request",
+          "group",
+          "engagement",
+          "details",
+          "by",
+          "at"
+        ],
+        "properties": {
+          "invitation_id": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "group": {
+            "type": "string"
+          },
+          "engagement": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "self_registration": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      }
+    },
+    "invitation_approvals": {
+      "type": "array",
+      "description": "an invitation approved by a manager of its group's members; the signer fills the token's and code's HMACs (decision 0042)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "approval_id",
+          "invitation",
+          "by",
+          "at",
+          "accept_by",
+          "code_until",
+          "token_hmac",
+          "code_hmac"
+        ],
+        "properties": {
+          "approval_id": {
+            "type": "string"
+          },
+          "invitation": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accept_by": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "code_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token_hmac": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "code_hmac": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "invitation_redemptions": {
+      "type": "array",
+      "description": "an invitation redeemed at the home: the engagement it made (decision 0042)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "redemption_id",
+          "invitation",
+          "engagement",
+          "at"
+        ],
+        "properties": {
+          "redemption_id": {
+            "type": "string"
+          },
+          "invitation": {
+            "type": "string"
+          },
+          "engagement": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmed_by": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "engagement_renewals": {
+      "type": "array",
+      "description": "an engagement's end moved later by its reviewer (decision 0043)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "renewal_id",
+          "engagement",
+          "from",
+          "end",
+          "by",
+          "at",
+          "as",
+          "amr"
+        ],
+        "properties": {
+          "renewal_id": {
+            "type": "string"
+          },
+          "engagement": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "as": {
+            "type": "string",
+            "enum": [
+              "sponsor",
+              "deputy",
+              "root"
+            ]
+          },
+          "amr": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxItems": 10
+          },
+          "acr": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "sponsor_deputies": {
+      "type": "array",
+      "description": "a sponsor's named deputy for engagement reviews (decision 0043)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deputy_id",
+          "sponsor",
+          "deputy",
+          "by",
+          "at",
+          "end"
+        ],
+        "properties": {
+          "deputy_id": {
+            "type": "string"
+          },
+          "sponsor": {
+            "type": "string"
+          },
+          "deputy": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

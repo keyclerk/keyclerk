@@ -20,6 +20,8 @@ State properties (checked in every reachable state):
 - CoordinatorBound (adversarial review O2): access only while the organisation has a coordinator, or within a window.
 - KillVisible (point 5): a downstream revocation unread past its SLA has raised an incident.
 - OneSubject (N30, issue !2): renewal never creates a second subject for the same person.
+- N59 (0038 point 4): a record keeps the engagement it was made under; a second engagement of the same person (0038
+  point 31) never carries the first one's access.
 
 Step properties (checked on every transition):
 - N19 Guarded entry into access: second factor, end in the future, sponsor, agreement, coordinator, no flag.
@@ -29,6 +31,7 @@ Step properties (checked on every transition):
 - N23 Silence: when a review stays unanswered past its deadline, access ends; escalation never goes back to the
   silent reviewer.
 - N24 Precedence: a batch of same-instant events that includes a suspension leaves no access.
+- N61 (0038 point 16): no change raises a suspended person's access, whatever it names.
 
     python tools/model_lifecycle.py           (the rule as drafted, then every broken variant)
 """
@@ -51,8 +54,8 @@ ADVERSARIAL = frozenset({"lose factor", "misuse flagged", "coordinator reports l
                          "agreement ends", "sponsor leaves", "affiliation lapses"})
 
 STATE_PROPS = ("N18", "N22", "N25", "OneSubject", "ErasureHold", "OrgBound", "SponsorBound", "CoordinatorBound",
-               "KillVisible")
-STEP_PROPS = ("N19", "N20", "N21", "N23", "N24", "ClaimCap")
+               "KillVisible", "N59")
+STEP_PROPS = ("N19", "N20", "N21", "N23", "N24", "ClaimCap", "N61")
 
 # The rule as drafted in 0035, with the adversarial review's organisation rules (O1 to O3) folded in; each variant drops or bends
 # one rule, and must break at least the properties named.
@@ -80,6 +83,8 @@ CASES = {
     "a suspension stops a waiting state's deadline (O14)": ("SuspendStopsDeadline", ("N22",)),
     "offboarding leaves requests in flight (O15)": ("OffboardOnlyActive", ("N25",)),
     "a request accepted after the agreement ended or a leaver report (O15)": ("RequestAfterEnd", ("N25",)),
+    "a grant moved between engagements (0038 point 31, L5)": ("GrantMoves", ("N59",)),
+    "a raise accepted while suspended (0038 point 31)": ("RaiseWhileSuspended", ("N61",)),
 }
 
 
@@ -108,6 +113,8 @@ class S(NamedTuple):
     token: bool             # an invitation is outstanding and usable
     env: int                # adversarial events used so far
     dup: bool               # a second subject exists for this person (N30)
+    e2: bool = False        # a second engagement of the same person (0038 point 31): another role, its own records
+    on2: bool = False       # the access rests on the second engagement instead of the one it was made under (N59)
 
 
 def init() -> S:
@@ -287,6 +294,14 @@ class Model:
             yield Step("affiliation lapses", ("env",), lapsed)
         if s.kill:
             yield Step("downstream read-back", ("env",), s._replace(kill=s.kill - 1, kill_since=s.kill_since if s.kill > 1 else -1))
+        # a second engagement of the same person (0038 point 31): its own records; the first one's stay where they are
+        if not s.e2 and ps in ACCOUNT and s.org and not s.leaver:
+            yield Step("sponsor opens a second engagement", ("sponsor",), s._replace(e2=True))
+        if self.bad == "GrantMoves" and s.e2 and not s.on2 and ps in ACCESS | {"expired"}:
+            yield Step("grant moved to the second engagement", ("sponsor",),
+                       s._replace(on2=True, ps="active", end=min(s.t + LEASE, ORG_END)))
+        if self.bad == "RaiseWhileSuspended" and ps == "suspended" and s.prior in ACCESS:
+            yield Step("renewal signed while suspended", ("sponsor",), s._replace(end=min(s.t + LEASE, ORG_END) + 1))
 
     # -- properties -----------------------------------------------------------------------------------------------
     def state_violations(self, s: S) -> list[str]:
@@ -312,6 +327,8 @@ class Model:
             v.append("KillVisible")
         if s.dup:
             v.append("OneSubject")
+        if s.on2:
+            v.append("N59")
         return v
 
     def step_violations(self, a: S, st: Step) -> list[str]:
@@ -334,6 +351,8 @@ class Model:
             v.append("ClaimCap")
         if st.batch_suspend and b.ps in ACCESS:
             v.append("N24")
+        if a.ps == "suspended" and b.end > a.end >= 0:
+            v.append("N61")
         return v
 
     def canon(self, s: S) -> S:
@@ -360,7 +379,7 @@ class Model:
             s = s._replace(kill_since=-9)
         if s.ps == "archived":
             s = S(t, "archived", -1, -1, -1, "", False, s.flag, True, -1, True, True, -1, -1, False, -1, "", 2, s.kill,
-                  s.kill_since, s.incident, False, s.env, s.dup)
+                  s.kill_since, s.incident, False, s.env, s.dup, False, s.on2)
         return s
 
     def explore(self, limit: int = 3_000_000):

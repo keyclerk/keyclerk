@@ -174,6 +174,33 @@ def verifier_cases() -> dict:
             "max_minutes": 60, "per_hour": 3, "per_day": 9}}), pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
         ("a null unlock_limits (1.7)", reseal(bk, good, lambda d: {**d, "unlock_limits": None}), pins, {"serial": 6},
          "2026-10-23T13:00:00Z"),
+        # edge protocol 1.8 (#53): a rolling lease carries its membership's end; a window past it is refused
+        ("a rolled window inside its membership's end (1.8)", reseal(bk, good, lambda d: {**d, "leases": [
+            {**d["leases"][0], "until": "2026-10-24T11:00:00Z", "ends": "2026-11-23T11:00:00Z"}]}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("a rolled window past its membership's end (1.8)", reseal(bk, good, lambda d: {**d, "leases": [
+            {**d["leases"][0], "until": "2026-10-24T11:00:00Z", "ends": "2026-10-24T10:00:00Z"}]}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("a malformed ends (1.8)", reseal(bk, good, lambda d: {**d, "leases": [{**d["leases"][0], "ends": "later"}]}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        # edge protocol 1.9: the officer binds a person's username; the bundle names a two-node edge's active node
+        ("a lease with the username the officer bound (1.9)", reseal(bk, good, lambda d: {**d, "ceiling": E.seal_ceiling(
+            ok, {**ceiling, "bindings": {"idp:7c1f-ann": {"username": "ann"}}})}), pins, {"serial": 6},
+         "2026-10-23T13:00:00Z"),
+        ("a lease with another username than the officer bound (1.9)", reseal(bk, good, lambda d: {
+            **d, "ceiling": E.seal_ceiling(ok, {**ceiling, "bindings": {"idp:7c1f-ann": {"username": "mallory"}}})}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("a lease whose person key the officer did not bind (1.9)", reseal(bk, good, lambda d: {
+            **d, "ceiling": E.seal_ceiling(ok, {**ceiling, "bindings": {"idp:7c1f-ann": {"keys": ["0" * 32]}}})}),
+         pins, {"serial": 6}, "2026-10-23T13:00:00Z"),
+        ("this node named active (1.9)", reseal(bk, good, lambda d: {**d, "active": {
+            "node_key": "a1" * 8, "since": "2026-10-23T11:30:00Z"}}), {**pins, "node_key": "a1" * 8}, {"serial": 6},
+         "2026-10-23T13:00:00Z"),
+        ("another node named active: this one takes no lease (1.9)", reseal(bk, good, lambda d: {**d, "active": {
+            "node_key": "b2" * 8, "since": "2026-10-23T11:30:00Z"}}), {**pins, "node_key": "a1" * 8}, {"serial": 6},
+         "2026-10-23T13:00:00Z"),
+        ("a malformed active (1.9)", reseal(bk, good, lambda d: {**d, "active": {"node_key": "a1"}}),
+         {**pins, "node_key": "a1" * 8}, {"serial": 6}, "2026-10-23T13:00:00Z"),
     ]
     import edge_verifier_vectors                        # an edge implementation's vectors, verdicts from this checkout
     cases += edge_verifier_vectors.cases()
@@ -185,11 +212,15 @@ def verifier_cases() -> dict:
                                  "visit_leases": [x["lease_id"] for x in applied.get("visit_leases", [])],
                                  "governed_roles": applied.get("governed_roles") if not errs else None,
                                  "dropped": applied.get("dropped") if not errs else None,
+                                 "refused_by_ceiling": applied.get("refused_by_ceiling") if not errs else None,
+                                 "standby": applied.get("standby") if not errs else None,
                                  "state": applied.get("state") if not errs else None}})
     return {"note": "verify_bundle(sealed, pins, state, now); ok means no errors; leases and visit_leases are the live "
                     "ids; state is what the edge stores after a bundle it accepts; governed_roles is the displayName list of an accepted "
                     "bundle's governed_roles, null when the bundle has none; dropped is an accepted bundle's dropped member as "
-                    "carried (edge protocol 1.6), an empty list when it has none", "cases": out}
+                    "carried (edge protocol 1.6), an empty list when it has none; refused_by_ceiling the lease ids the "
+                    "ceiling refused; standby (edge protocol 1.9) true when the bundle names another node of the edge "
+                    "active (pins.node_key is this node's enrolment key id), so no lease applies", "cases": out}
 
 
 def ssh_line(kind: str, *fields: bytes, comment: str = "", blob_kind: str | None = None) -> str:
@@ -308,6 +339,18 @@ def families() -> dict:
         ("phoned-unlock rules with an unknown member", E.seal_ceiling(ok, {**cdoc, "unlock": {**unlock_rules, "hours": 1}}),
          "edge-a", OK_, 0),
         ("an unknown member beside unlock", E.seal_ceiling(ok, {**cdoc, "relock": unlock_rules}), "edge-a", OK_, 0),
+        ("rolling leases (1.8)", E.seal_ceiling(ok, {**cdoc, "rolling": True}), "edge-a", OK_, 0),
+        ("rolling false: true or absent (1.8)", E.seal_ceiling(ok, {**cdoc, "rolling": False}), "edge-a", OK_, 0),
+        ("rolling with no window (1.8)", E.seal_ceiling(ok, {**cdoc, "rolling": True, "max_lease_hours": 0}),
+         "edge-a", OK_, 0),
+        ("bindings of a username and a key (1.9)", E.seal_ceiling(ok, {**cdoc, "bindings": {
+            "idp:7c1f-ann": {"username": "ann", "keys": ["0123456789abcdef" * 2]}}}), "edge-a", OK_, 0),
+        ("a binding for someone the ceiling does not name (1.9)", E.seal_ceiling(ok, {**cdoc, "bindings": {
+            "idp:nobody": {"username": "x"}}}), "edge-a", OK_, 0),
+        ("a binding of an e-mail address (1.9)", E.seal_ceiling(ok, {**cdoc, "bindings": {
+            "idp:7c1f-ann": {"email": "ann"}}}), "edge-a", OK_, 0),
+        ("a binding key that is not a fingerprint (1.9)", E.seal_ceiling(ok, {**cdoc, "bindings": {
+            "idp:7c1f-ann": {"keys": ["SHA256:abc"]}}}), "edge-a", OK_, 0),
     ]
     t = datetime(2026, 10, 24, 9, 0, tzinfo=timezone.utc)
     pins = {"edge": "edge-a", "bundle_key": E.public_hex(bk), "officer_key": OK_, "release_key": None}
@@ -515,6 +558,15 @@ def families() -> dict:
         "requests": [{"name": n, **c} for n, c in requests],
         "email": [{"name": n, "sealed": s, "pins": pins, "lease_id": "L-example-0001", "nonce": nonce} for n, s in email],
         "ceiling_hours": [{"name": n, "from": a, "until": b} for n, a, b in hours],
+        "rolling_window": [{"name": n, "hours": h, "now": nw, "start": s, "end": e} for n, h, nw, s, e in [   # 1.8
+            ("a day's window, mid-step", 24, "2026-12-01T09:17:23Z", None, None),
+            ("the same step, fifty minutes on", 24, "2026-12-01T10:07:23Z", None, None),
+            ("just before the tick, inside the skew", 24, "2026-12-01T12:04:59Z", None, None),
+            ("at the tick plus the skew", 24, "2026-12-01T12:05:00Z", None, None),
+            ("an hour's window", 1, "2026-12-01T09:17:23Z", None, None),
+            ("a membership started inside the step", 8, "2026-12-01T09:17:23Z", "2026-12-01T09:10:00Z", None),
+            ("a membership ending inside the window", 8, "2026-12-01T09:17:23Z", None, "2026-12-01T11:00:00Z"),
+        ]],
         "time": [{"name": n, "sealed": sl, "pins": pins, "nonce": nonce, "waited": w} for n, sl, w in times],
         "start_time": [{"name": n, "wall": w, "signed_at": sa, "boot_at_signed": bs, "boot": b, "same_boot": sb}
                        for n, w, sa, bs, b, sb in starts],
@@ -579,6 +631,10 @@ def families() -> dict:
                      "most 24 hours later, refused once now passes it",
              "relays": "edge protocol 1.5, section 14: verify_tighten(cert, tighten, pins, state, applied, now, release):"
                        " ok, and the state the edge stores after a tightening it applies",
+             "rolling_window": "edge protocol 1.8 (#53): roll_window(hours, now, start, end): step = "
+                               "hours * 3600 // 2 seconds; tick = the latest multiple of step since the epoch at or "
+                               "before now - 300 s; from = max(start, tick), until = min(from + hours, end); start and "
+                               "end null when absent. The same window for every cut between two ticks",
              "ceiling_hours": "edge protocol 1.4: the hours the ceiling policy judges a lease or visit lease by, "
                               "from its from (or the moment of the cut) to its until: whole hours rounded up, at "
                               "least one",

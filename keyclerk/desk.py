@@ -46,12 +46,16 @@ ACTIONS = ("add_member", "include_group", "end_membership", "create_group", "del
            "appoint_approver", "end_approver", "review_membership", "exclude_edges",                       # 0.29
            "create_pool", "assign_seat", "unassign_seat", "name_deputy", "remove_deputy", "confirm_pool",  # 0035 D3
            "end_pool",
-           "migrate_engagements", "confirm_engagement",                                                    # 0038 point 26
+           "migrate_engagements", "confirm_engagement", "end_engagement",                                  # 0038 point 26
+           "accept_invitation",                                                                 # 0038 slice 1b
+           "invite", "approve_invitation", "redeem_invitation", "confirm_redemption", "cancel_invitation",   # 0042
+           "renew_engagement", "name_sponsor_deputy", "end_sponsor_deputy",                                # 0043
            "register_visit", "record_entry", "acknowledge_arrival", "confirm_guest", "record_departure",  # decision 0009
            "issue_qr", "issue_badge", "return_badge", "add_attendee", "register_on_site",
-           "enrol_edge", "enrol_person_key", "grant_visit_lease", "end_edge_record", "rotate_edge")       # decision 0014
-VISIT_ACTIONS = ACTIONS[-15:-5]
-EDGE_ACTIONS = ACTIONS[-5:]
+           "enrol_edge", "enrol_person_key", "grant_visit_lease", "end_edge_record", "rotate_edge",
+           "end_edge_node")                                                          # decision 0014; 0041
+EDGE_ACTIONS = ACTIONS[ACTIONS.index("enrol_edge"):]
+VISIT_ACTIONS = ACTIONS[ACTIONS.index("register_visit"):ACTIONS.index("enrol_edge")]
 SEAT_ACTIONS = ("create_pool", "assign_seat", "unassign_seat", "name_deputy", "remove_deputy", "confirm_pool",
                 "end_pool")
 KEY_ERRORS = ("second key", "security officer's key", "manager's key")
@@ -78,7 +82,8 @@ WRITES_PER_WINDOW, WRITE_WINDOW = 30, 600   # per person: ample for real work, t
 FULL_VERIFY_SECONDS = 600
 
 
-SIGN_OWN = "your own signature: this change is high risk, so you sign it at the broker before it applies"   # decision 0015
+SIGN_OWN = ("your own signature: this change needs it (it is high risk, or it is your own word, such as a confirmation),"
+            " so you sign it at the broker before it applies")   # decision 0015
 
 class Refusal(Exception):
     """An action refused before the checks, with a reason meant for the person who asked, and the next steps that
@@ -420,14 +425,16 @@ class DeskFiles:
 
 
 REPORT_FIELDS = {"applied_serial", "attestation", "drift", "records_head", "removals", "bastion", "activation",
-                 "unlocks"}                                   # unlocks: edge protocol 1.7
+                 "unlocks",                                   # unlocks: edge protocol 1.7
+                 "standby"}                                   # 1.9 (0041): a node the bundle does not name active
 ACTIVATION_BY = ("witness", "local_witness", "break_glass")     # edge protocol 1.5, decision 0031 point 2
 EVIDENCE_FIELDS = {"seq", "prev", "sha256", "size", "session", "at"}
 # What a bastion enforces by itself, so it still holds while the edge's agent is down (edge protocol 1.4, decision 0030
 # point 7); what every adapter does through the bastion's API is the conformance profile, never a token.
 BASTION_CAPABILITIES = ("expires_grants", "time_windows", "ends_sessions_on_revoke", "caps_session_hours",
                         "records_sessions", "injects_credentials", "matches_subject", "second_key")
-ADAPTER_ABILITIES = ("reads_hardening", "names_person")          # what the edge's adapter does beyond the profile
+ADAPTER_ABILITIES = ("reads_hardening", "names_person",          # what the edge's adapter does beyond the profile
+                     "extends_grants")              # 1.8: moves a grant's expiry without ending its sessions (#53)
 MAX_REMOVALS = 500
 
 
@@ -918,6 +925,18 @@ def _inward_who(fn):
     return run
 
 
+REPUT = {"engagements": "engagement_id"}               # kinds a change may put again by key (an early end, R16)
+
+
+def _merged(old: list, kind: str, recs: list) -> list:
+    """A kind's records with a change's added: appended, or, for a kind put again by key, in its old record's place."""
+    key = REPUT.get(kind)
+    if key is None:
+        return list(old) + list(recs)
+    new = {r.get(key): r for r in recs}
+    return [new.pop(r.get(key), r) for r in old] + list(new.values())
+
+
 def _without_visitors(entry: dict) -> dict:
     """A log line names visits by id only: no names, organisations, purposes or plates, which the log keeps for good
     while a visit is erased after its retention."""
@@ -948,7 +967,11 @@ def _jsonable_records(doc: dict) -> dict:
 
 # --- the desk -----------------------------------------------------------------------------------------------------
 
-class Desk:
+from keyclerk.desk_invitations import InvitationActions  # noqa: E402  (decision 0042)
+from keyclerk.desk_renewals import RenewalActions  # noqa: E402  (decision 0043)
+
+
+class Desk(InvitationActions, RenewalActions):
     def __init__(self, store: Store, broker_state: Path | None = None, clock=_now, proofs=None,
                  link_key: bytes | None = None, public_base: str | None = None):
         self.store, self.broker_state, self.clock = store, broker_state, clock
@@ -1041,6 +1064,8 @@ class Desk:
             was = next((x for x in doc.get("edges", []) if x["edge_id"] == e.get("edge")), None)
             was = E_R.current(doc, was, self.clock()) if was else {}
             self._edge_lines(line, e, "rotate the keys of edge " + str(e.get("edge")), was)
+        for r in recs.get("edge_node_ends", []):
+            line("end one node", detail=f"edge {r.get('edge')}, node {r.get('node_key')}: it stops and wipes")
         for k in recs.get("person_keys", []):
             line("hardware key", member=k.get("anchor"), detail=" ".join(
                 x for x in ("key " + k["key_id"], "SSH " + str(E_R.ssh_fingerprint(k["ssh_key"])) if k.get("ssh_key") else "") if x))
@@ -1065,11 +1090,33 @@ class Desk:
         for c in recs.get("engagement_confirmations", []):
             person = next((x["person"] for x in doc.get("engagements", []) if x["engagement_id"] == c["engagement"]), None)
             line("engagement confirmed", member=person, start=c.get("at"), detail=f"the migrated engagement {c['engagement']}")
+        for i in recs.get("invitations", []):           # decision 0042
+            line("invitation", member=i.get("by"), start=i.get("at"),
+                 detail=f"for a lobby request, approved by a manager of {i.get('group')}")
+        for a in recs.get("invitation_approvals", []):
+            line("invitation approved", member=a.get("by"), start=a.get("at"), end=a.get("accept_by"),
+                 detail=f"invitation {a.get('invitation')}: a new link and code")
+        for r in recs.get("invitation_redemptions", []):
+            line("invitation redeemed", member=r.get("confirmed_by"), start=r.get("at"),
+                 detail=f"invitation {r.get('invitation')} made engagement {r.get('engagement')}")
+        for a in recs.get("activations", []):           # 0038 slice 1b: an invitation accepted by its person
+            line("invitation accepted", member=a.get("anchor"), start=a.get("at"),
+                 detail=f"engagement {a.get('engagement')}, signed in with {', '.join(a.get('amr') or []) or 'no amr'}")
+        for r in recs.get("engagement_renewals", []):   # decision 0043
+            line("engagement renewed", member=r.get("by"), start=r.get("from"), end=r.get("end"),
+                 detail=f"engagement {r.get('engagement')}, by the {r.get('as')}, signed in with "
+                        f"{', '.join(r.get('amr') or []) or 'no amr'}")
+        for x in recs.get("sponsor_deputies", []):
+            line("sponsor's deputy", member=x.get("deputy"), start=x.get("at"), end=x.get("end"),
+                 detail="reviews the sponsor's engagements once the sponsor stays silent")
         for c in recs.get("pool_confirmations", []):
             line("pool list confirmed", member=c.get("by"), start=c.get("at"), detail="the seats of pool " + str(c.get("pool")))
-        described = WHAT_KINDS | {"edges", "edge_rotations", "person_keys", "edge_visit_leases", "edge_exclusions",
+        described = WHAT_KINDS | {"edges", "edge_rotations", "edge_node_ends", "person_keys", "edge_visit_leases",
+                                  "edge_exclusions",
                                   "seat_pools", "pool_deputies", "pool_confirmations",
-                                  "engagements", "engagement_confirmations"}
+                                  "engagements", "engagement_confirmations", "activations", "invitations",
+                                  "invitation_approvals", "invitation_redemptions", "engagement_renewals",
+                                  "sponsor_deputies"}
         for kind, rs in recs.items():                     # never a blank page: a kind without words still shows its fields
             if kind not in described:
                 for r in rs if isinstance(rs, list) else []:
@@ -1143,6 +1190,10 @@ class Desk:
         own signature (the page names that step instead); never a person the change is about."""
         if list(p.get("reasons") or []) == [SIGN_OWN]:
             return []
+        if SIGN_OWN in (p.get("reasons") or []) and p.get("actor"):     # the proposer's signature may complete it alone
+            done, _, _ = self._evaluate(doc, self._with_approvals(p["records"], [*p.get("approvals", []), p["actor"]]))
+            if done == "applied":
+                return []
         about = _subjects(p["records"])
         return [a for a in self._approvers(doc, p["records"], p.get("approvals", []), p["actor"])
                 if not any(D.same(doc, a, s) for s in about)]
@@ -1174,12 +1225,12 @@ class Desk:
         goes to the full evaluation)."""
         from keyclerk import edge_records, policy_wasm
         per_kind = {"memberships", "delegations", "approvers", "edges", "person_keys", "edge_visit_leases", "edge_rotations",
-                    "review_decisions"}
+                    "edge_node_ends", "review_decisions"}
         if any(add.get(k) for k in add if k not in per_kind):
             return None
         cand = {**doc}
         for kind, recs in add.items():
-            cand[kind] = list(doc.get(kind, [])) + list(recs)
+            cand[kind] = _merged(doc.get(kind, []), kind, recs)
         now = self.clock()
         errs: list[str] = []
         with D.memo():
@@ -1199,6 +1250,8 @@ class Desk:
                     errs += edge_records.visit_lease_errors(cand, v, hours)
             for r in add.get("edge_rotations", []):
                 errs += edge_records.rotation_errors(cand, r)
+            for r in add.get("edge_node_ends", []):
+                errs += edge_records.node_end_errors(cand, r)
             if add.get("review_decisions"):
                 ids = {r["decision_id"] for r in add["review_decisions"]}
                 errs += [e for e in D.review_errors(cand) if e.split(":", 1)[0] in ids]
@@ -1364,10 +1417,16 @@ class Desk:
         once, not twice."""
         judged = getattr(self, "_judged_ops", None)
         self._judged_ops = None
-        if judged is not None and judged[0] is cand:          # the ops the desk judged are the ones proposed
-            body = self.store.commit(cand, entry, ops=judged[1], tokens=judged[2])
-        else:
-            body = self.store.commit(cand, entry)
+        pre = self._invitation_secrets(entry)                  # decision 0042: a link and a code, made at signing
+        try:
+            if judged is not None and judged[0] is cand:          # the ops the desk judged are the ones proposed
+                body = self.store.commit(cand, entry, ops=judged[1], tokens=judged[2])
+            else:
+                body = self.store.commit(cand, entry)
+        except Exception:
+            self._invitation_after(pre, False)
+            raise
+        self._invitation_after(pre, True)
         checked = getattr(self, "_checked", None)
         if checked is not None and checked[0] is cand:
             self._base = (self.store.state_key(), checked[1])
@@ -1385,9 +1444,9 @@ class Desk:
         """(outcome, reasons, candidate records) for adding records to doc: applied, pending or refused."""
         cand = copy.deepcopy(doc)
         for kind, recs in add.items():
-            cand.setdefault(kind, []).extend(copy.deepcopy(recs))
+            cand[kind] = _merged(cand.get(kind, []), kind, copy.deepcopy(recs))
         # decision 0038 N60, point 7 and N61, on both paths: the scoped one (the change log's desk) skipped them
-        engagement = set(self._n60(cand, add)) | set(self._engagement_holds(cand, add)) | set(self._n61(doc, cand))
+        engagement = set(self._n60(cand, add)) | set(self._engagement_holds(cand, add)) | set(self._n61(doc, cand, add))
         new = self._scoped(doc, cand, add) if getattr(self.store, "scoped_judging", False) else None
         if new is not None:                           # judged on what the change reaches (decision 0022 S5 T9)
             self._checked = None
@@ -1397,10 +1456,10 @@ class Desk:
         new_errs = {e.removesuffix(" (now)") for e in errs - self._base_errors(doc)} | engagement
         return self._outcome(sorted(new_errs), cand)
 
-    def _n61(self, doc: dict, cand: dict) -> list[str]:
+    def _n61(self, doc: dict, cand: dict, add: dict) -> list[str]:
         """Decision 0038 N61 (keyclerk.lifecycle.n61_errors, the signer's own check too)."""
         from keyclerk import lifecycle
-        return lifecycle.n61_errors(doc, cand, self.clock())
+        return lifecycle.n61_errors(doc, cand, self.clock()) if lifecycle.n61_reaches(add) else []
 
     N60_KINDS = ("memberships", "grants", "leases", "delegations", "seat_pools", "pool_deputies")
 
@@ -1414,16 +1473,32 @@ class Desk:
         adds that name an engagement, on that engagement's vouched details (kind, holds, active at the start)."""
         from keyclerk import engagements as G
         added = [(k, r) for k in G.IDS for r in add.get(k, []) if isinstance(r, dict) and r.get("engagement")]
-        new_eids = [e["engagement_id"] for e in add.get("engagements", [])]
+        known = {e["engagement_id"] for e in self.store.load().get("engagements", [])}   # as the signer: put again is
+        new_eids = [e["engagement_id"] for e in add.get("engagements", []) if e["engagement_id"] not in known]   # no new one
         confirms = add.get("engagement_confirmations", [])
-        if not (added or new_eids or confirms):
-            return []
+        acts = add.get("activations", [])
+        from keyclerk import invitations as I
+        inv_errs = (I.proposal_errors(cand, add.get("invitations", []), self.store, self.clock())
+                    + I.approval_errors(cand, add.get("invitation_approvals", []), self.clock())
+                    + I.redemption_errors(cand, add.get("invitation_redemptions", []), self.store, self.clock()))
+        from keyclerk import config as _cfg
+        from keyclerk import renewals as RN
+        ro = RN.ReadOnly(self.store)                     # a candidate never promotes its staged details
+        inv_errs += (RN.renewal_errors(cand, ro, add.get("engagement_renewals", []), self.clock(), _cfg.approval_acr())
+                     + RN.deputy_errors(cand, ro, add.get("sponsor_deputies", []), self.clock()))
+        if not (added or new_eids or confirms or acts):
+            return inv_errs
         recs = {e["engagement_id"]: e for e in cand.get("engagements", [])}
+        from keyclerk.renewals import ReadOnly
+        ro = ReadOnly(self.store)                          # a candidate never promotes its staged details (0043 finding)
 
         def details_of(eid):
-            return G.details(self.store, recs[eid]) if eid in recs else None
+            return G.details(ro, recs[eid]) if eid in recs else None
+        from keyclerk import config
         errs = (G.held_errors(cand, added, details_of) + G.new_engagement_errors(cand, new_eids, details_of, self.clock())
-                + G.confirm_errors(cand, confirms, details_of, self.clock()))
+                + G.confirm_errors(cand, confirms, details_of, self.clock())
+                + G.activation_errors(cand, acts, details_of, self.store, self.clock(), config.approval_acr())
+                + inv_errs)
         return errs + G.kinds_change_errors(self.store.load(), cand)      # review R3, as the signer judges it
 
     @staticmethod
@@ -1647,6 +1722,36 @@ class Desk:
         nodes[node] = {**(nodes.get(node) or {}), **what}
         self.edge_store.update_state(edge_id, nodes=nodes)
 
+    NODE_SILENT_SECONDS = 900          # 0041: a node not pulling this long may be replaced on another node's word
+
+    def _node_gone(self, edge_id: str, node: str, st: dict) -> bool:
+        """Whether an edge's recorded active node is silent or ended, so another node's election may replace it."""
+        if node in self._ended_nodes(edge_id):
+            return True
+        last = ((st.get("nodes") or {}).get(node) or {}).get("last_pull")
+        try:
+            return not last or (self.clock() - D._ts(last)).total_seconds() > self.NODE_SILENT_SECONDS
+        except (TypeError, ValueError):
+            return True
+
+    def _active_named(self, edge_id: str, st: dict) -> dict | None:
+        """What a two-node edge's bundle names as its active node (0041 point 1), or None (nothing is fenced)."""
+        node = st.get("active_node")
+        if not node or node in self._ended_nodes(edge_id):
+            return None
+        from keyclerk import edge_records
+        doc = self.store.load()
+        e = next((x for x in doc.get("edges", []) if x["edge_id"] == edge_id), None)
+        since = (((st.get("nodes") or {}).get(node) or {}).get("activation") or {}).get("at")
+        if not e or not edge_records.current(doc, e, self.clock()).get("node2") or not since:   # a rotation adds one
+            return None
+        return {"node_key": node, "since": since}
+
+    def _ended_nodes(self, edge_id: str) -> set[str]:
+        """The enrolment key ids of an edge's nodes ended alone (end_edge_node, 0041 point 3)."""
+        doc, now = self.store.load(), self.clock()
+        return {r["node_key"] for r in doc.get("edge_node_ends", []) if r.get("edge") == edge_id and D._ts(r["at"]) <= now}
+
     def edge_public_of(self, edge_id: str) -> str | None:
         """The enrolment key an edge signs with now (an ended edge too, so it can learn it was ended); None if unknown."""
         from keyclerk import edge_records
@@ -1654,11 +1759,13 @@ class Desk:
         e = next((x for x in doc.get("edges", []) if x["edge_id"] == edge_id), None)
         return edge_records.current(doc, e, now)["enrolment_key"] if e else None
 
-    def edge_ended(self, edge_id: str) -> dict | None:
+    def edge_ended(self, edge_id: str, node: str | None = None) -> dict | None:
         """A sealed notice for an ended edge, so its agent tells revocation from an outage (decision 0014c)."""
         doc, now = self.store.load(), self.clock()
         r = next((r for r in doc.get("admin_revocations", []) if r["id"] == edge_id and D._ts(r["at"]) <= now), None)
         if r is None:
+            if node and node in self._ended_nodes(edge_id):     # 0041 point 3: this node alone, named alone
+                return self._seal("ended", edge_id, node_key=node)
             return None
         return self._seal("ended", edge_id)             # bound to every node's key, from the signer's records
 
@@ -1779,6 +1886,8 @@ class Desk:
             metrics.inc("keyclerk_edge_pulls_total", result="refused")
             raise
         metrics.inc("keyclerk_edge_pulls_total", result="served")
+        # what the edge got, not what it asked: a refused pull renews nothing (#53)
+        self.edge_store.update_state(edge_id, last_served=_iso(self.clock()), renewal_overdue=False)
         return out
 
     def _long_poll(self, edge_id: str, after: str | None, wait: str, quote, request, serial) -> dict:
@@ -1874,7 +1983,8 @@ class Desk:
             try:                                         # the signer derives every entry from its own records (0021)
                 got = self._with_identity(lambda: signer.seal_bundle({
                     "edge_id": edge_id, "serial": want, "ceiling": sealed_ceiling, "policy": policy, "attested": attested,
-                    "first_seen": seen, "quote": quote, "request": list(request) if request else None}))
+                    "first_seen": seen, "quote": quote, "request": list(request) if request else None,
+                    **({"active": named} if (named := self._active_named(edge_id, state)) else {})}))
             except SignerRefused as x:
                 raise Refusal(f"the checking signer refused the bundle: {x}") from None
             if "refused" in got and len(got) == 1:
@@ -1974,6 +2084,8 @@ class Desk:
         if not isinstance(att, dict) or att.get("profile") not in (None, "assured", "basic"):
             raise guard.InputRejected("attestation.profile: assured or basic")
         drift = [guard.text(x, "drift", 300) for x in (body.get("drift") or [])][:50]
+        if "standby" in body and not isinstance(body["standby"], bool):
+            raise guard.InputRejected("standby: true or false")
         head, removals, bastion = _report_14(body, self.clock())
         unlocks = _unlocks(body, self.clock())
         activation = _activation(body, self.clock())
@@ -1981,6 +2093,8 @@ class Desk:
             self._activation(edge_id, node, activation)
         report = {"applied_serial": int(body.get("applied_serial") or 0), "attestation": {k: guard.text(v, k, 200) for k, v in att.items()},
                   "drift": drift, "at": _iso(self.clock()), "attestation_verified": False}   # claimed until quotes are verified
+        if "standby" in body:
+            report["standby"] = body["standby"]
         last = self.edge_store.state(edge_id).get("report") or {}
         before = (last.get("attestation") or {}).get("profile")
         if before and before != att.get("profile"):
@@ -1996,8 +2110,12 @@ class Desk:
                 self._report_incident(edge_id, {"kind": "bastion_changed", "detail": (
                     f"declared {was['product']} {was['version']} {sorted(was['capabilities'])} became "
                     f"{bastion['product']} {bastion['version']} {sorted(bastion['capabilities'])}")[:900]})
-        if removals:
-            self.edge_store.removals_add(edge_id, removals, report["at"])
+        if removals:                 # per lease and window (#53): a rolled lease may end, return and end again
+            windows = dict(self.edge_store.state(edge_id).get("lease_ids") or [])
+            self.edge_store.removals_add(edge_id, [{**r, "window": windows.get(r["lease_id"])} for r in removals],
+                                         report["at"])
+        if bastion is not None:
+            self._rolling_adapter(edge_id, bastion)
         if unlocks:
             self._match_unlocks(edge_id, unlocks, node)
         self.edge_store.update_state(edge_id, report=report, last_report=report["at"])
@@ -2005,6 +2123,20 @@ class Desk:
         if drift and sorted(drift) != sorted(last.get("drift") or []):   # a drift that changed, not every report of it
             self._report_incident(edge_id, {"kind": "drift", "detail": "; ".join(drift)[:900]})
         return {"ok": True}
+
+    def _rolling_adapter(self, edge_id: str, bastion: dict) -> None:
+        """A rolling ceiling needs an adapter that moves a grant's expiry without ending its sessions (#53).
+        The signer rolls by the signed ceiling alone, so the desk can only say so: once, until it does."""
+        c, _ = self.edge_store.ceiling(edge_id)
+        lacks = bool(c and c.get("rolling")) and "extends_grants" not in bastion.get("adapter", [])
+        st = self.edge_store.state(edge_id)
+        if lacks and not st.get("rolling_without_extends"):
+            self._report_incident(edge_id, {"kind": "rolling_without_extends", "detail": (
+                "the ceiling rolls leases, but the edge's adapter does not report extends_grants: each renewal may "
+                "end and restart the bastion's grant and its sessions. Upgrade the agent to edge protocol 1.8, or "
+                "sign a ceiling without rolling")})
+        if lacks != bool(st.get("rolling_without_extends")):
+            self.edge_store.update_state(edge_id, rolling_without_extends=lacks)
 
     def _receipt_check(self, edge_id: str, read: dict, receipt: str) -> dict:
         """Asks the checking signer whether a receipt is the code's (0.30 review 1): it recomputes it from the read code's
@@ -2152,6 +2284,17 @@ class Desk:
             a = {**a, "statement_at": st["at"], "reason": st["reason"]}
         st_ = self.edge_store.state(edge_id)
         was = st_.get("active_node")
+        if was and was != node and a["by"] != "break_glass" and not self._node_gone(edge_id, was, st_):
+            # 0041 point 2: a node's word alone does not fence the node the desk knows is active and pulling
+            self._node_seen(edge_id, node, activation={k: v for k, v in a.items() if k != "statement"})
+            said = st_.get("activation_conflict")
+            if said != f"{node}@{a['at']}":
+                self._report_incident(edge_id, {"kind": "activation_conflict", "detail": (
+                    f"node {node} says it became active ({a['by']}) at {a['at']}, but node {was} is still pulling: "
+                    f"{was} stays active. If {node} is right, end node {was} (end_edge_node); bundles then name "
+                    f"{node}")[:900]})
+                self.edge_store.update_state(edge_id, activation_conflict=f"{node}@{a['at']}")
+            return
         if was != node or (st_.get("nodes") or {}).get(node, {}).get("activation", {}).get("at") != a["at"]:
             if a["by"] == "break_glass":
                 self.edge_store.incident(edge_id, {"kind": "break_glass_promotion", "detail": (
@@ -2495,11 +2638,38 @@ class Desk:
             if D._revs(doc, e["edge_id"], now):
                 continue
             st = self.edge_store.state(e["edge_id"])
-            last = st.get("last_pull")
+            last = st.get("last_served") or st.get("last_pull")      # a refused pull is not a bundle (#53)
             if last and now - D._ts(last) > limit and not st.get("silent"):
                 self.edge_store.incident(e["edge_id"], {"kind": "edge_silent", "detail": f"no bundle pulled since {last}"}, core=True)
                 self.edge_store.update_state(e["edge_id"], silent=True)
                 out.append(e["edge_id"])
+            roll = self._rolling(e["edge_id"], st)
+            if roll and roll["overdue"] and not st.get("renewal_overdue"):
+                self.edge_store.incident(e["edge_id"], {"kind": "renewal_overdue", "detail": (
+                    f"no bundle served since {roll['last_served']}, longer than a step ({roll['step_hours']} h) of its "
+                    f"rolling ceiling: its leases end by {roll['ends_by']} unless it gets one")}, core=True)
+                self.edge_store.update_state(e["edge_id"], renewal_overdue=True)
+                out.append(e["edge_id"])
+        return out
+
+    def _rolling(self, edge_id: str, st: dict) -> dict | None:
+        """A rolling edge's renewal state (edge protocol 1.8, #53): the window, the step, the next tick, the
+        last bundle served, whether a step has passed without one, and when its leases end without one."""
+        from keyclerk import edge as E
+        c, _ = self.edge_store.ceiling(edge_id)
+        if not (c and c.get("rolling") and c.get("max_lease_hours")):
+            return None
+        hours, now = int(c["max_lease_hours"]), self.clock()
+        step = timedelta(seconds=max(1, hours * 3600 // 2))
+        frm, _ = E.roll_window(hours, now)
+        served = st.get("last_served")
+        out = {"window_hours": hours, "step_hours": round(step.total_seconds() / 3600, 2),
+               "next_tick": _iso(frm + step + timedelta(seconds=E.SKEW)), "last_served": served,
+               "overdue": False, "ends_by": None}
+        if served:
+            at = D._ts(served)
+            out["ends_by"] = _iso(E.roll_window(hours, at)[1])
+            out["overdue"] = now - at > step
         return out
 
     def edge_escrow_status(self, edge_id: str, item_id: str) -> dict:
@@ -2611,12 +2781,32 @@ class Desk:
                         "incidents": self.edge_store.incidents(e["edge_id"])[-20:], "dropped": st.get("last_dropped", [])[:20],
                         "dropped_at": st.get("last_dropped_at"),    # the bundle the list is from: it changes at a pull
                         "silent": bool(st.get("silent")), "unlock": bool(e.get("unlock_key")),
+                        "rolling": self._rolling(e["edge_id"], st),    # #53: window, next tick, last served
+                        "ended_nodes": sorted(self._ended_nodes(e["edge_id"])),          # 0041 point 3
+                        "needs_new_ceiling": self._binding_drift(doc, c, now),          # 0041 point 5
                         "unlock_approver": bool(a and any(D.same(doc, a, x) for x in e.get("unlock_approvers", []))),
                         "may_close": bool(a and (D.same(doc, a, e["officer"]) or D.same(doc, a, officer))),
                         "visit_leases": [{"lease_id": v["lease_id"], "person": v["person"], "person_name": self._name(doc, v["person"]),
                                           "targets": v["targets"], "until": _iso(D._ts(v["until"]))}
                                          for v in doc.get("edge_visit_leases", []) if v["edge"] == e["edge_id"]
                                          and not D._revs(doc, v["lease_id"], now) and D._ts(v["until"]) > now]})
+        return out
+
+    def _binding_drift(self, doc: dict, ceiling: dict | None, now) -> list[dict]:
+        """Bound people whose sign-in differs from the officer's binding (0041 point 5): the facts the officer would
+        sign. The officer checks the fingerprint with the person, out of band; this page is not that check."""
+        from keyclerk import edge as E
+        out, names = [], None
+        keys = [k for k in doc.get("person_keys", []) if not D._revs(doc, k["key_id"], now)]
+        for anchor, b in sorted(((ceiling or {}).get("bindings") or {}).items()):
+            if names is None:
+                names = self._usernames()
+            k = next((k for k in keys if D.same(doc, k["anchor"], anchor)), None)
+            fp = E.person_key_fingerprint(k["public_key"], k.get("ssh_key")) if k else None
+            user = names.get(anchor)
+            if ("username" in b and b["username"] != user) or ("keys" in b and fp not in b["keys"]):
+                out.append({"person": anchor, "person_name": self._name(doc, anchor), "bound": b,
+                            "now": {"username": user, "key": fp}})
         return out
 
     def relay_list(self, who: dict) -> list[dict]:
@@ -2867,6 +3057,15 @@ class Desk:
             if body.get("reason"):
                 rec["reason"] = self._reason(body)
             return {"edge_rotations": [rec]}, f"rotate the keys of edge {eid}"
+        if action == "end_edge_node":                    # 0041 point 3: one node, before repair or when not trusted
+            eid = guard.ident(body.get("edge_id"), "edge")
+            self._edge(doc, eid, now)
+            node = str(body.get("node_key", "")).lower()
+            rec = {"end_id": self._next_id(doc, "edge_node_ends", "EN", "end_id", self._reserved()), "edge": eid,
+                   "node_key": node, "by": actor, "approved_by": [], "at": now}
+            if body.get("reason"):
+                rec["reason"] = self._reason(body)
+            return {"edge_node_ends": [rec]}, f"end node {node} of edge {eid}: it stops and wipes"
         # end_edge_record: an edge, a person key or a visit lease, ended for good
         rid = guard.ident(body.get("id"), "record")
         kinds = {r[k]: (kind, r) for kind, k in (("edges", "edge_id"), ("person_keys", "key_id"), ("edge_visit_leases", "lease_id"),
@@ -3039,6 +3238,14 @@ class Desk:
             return {"admin_revocations": [rec]}, f"end {aid} ({self._name(doc, a['anchor'])} as a named approver)"
         if action in ("migrate_engagements", "confirm_engagement"):
             return self._build_migration(doc, actor, body, now)
+        if action == "end_engagement":
+            return self._build_end_engagement(doc, actor, body, now)
+        if action == "accept_invitation":
+            return self._build_acceptance(doc, actor, body, now)
+        if action in ("renew_engagement", "name_sponsor_deputy", "end_sponsor_deputy"):        # decision 0043
+            return self._build_renewal(doc, actor, body, now)
+        if action in ("invite", "approve_invitation", "redeem_invitation", "confirm_redemption", "cancel_invitation"):
+            return self._build_invitation(doc, actor, body, now)
         if action in SEAT_ACTIONS:
             return self._build_seat(doc, actor, body, now)
         # end_delegation
@@ -3109,6 +3316,54 @@ class Desk:
         left = len(plan["engagements"]) - len(rows)
         return {"engagements": recs}, (f"migrate {len(recs)} people to engagements, unconfirmed"
                                        + (f" ({left} more in later batches)" if left else ""))
+
+    def _build_acceptance(self, doc: dict, actor: str, body: dict, now: datetime) -> tuple[dict, str]:
+        """An invited person accepts their engagement (0038 slice 1b): once, before accept_by, with how they signed in
+        on record; engagements.activation_errors judges it, here and at the signer."""
+        from keyclerk import engagements as G
+        eid = guard.ident(body.get("engagement"), "engagement")
+        rec = next((e for e in doc.get("engagements", []) if e["engagement_id"] == eid), None)
+        if rec is None or not D.same(doc, actor, rec["person"]):
+            raise Refusal("you accept only an invitation of your own")      # the same answer: no existence oracle
+        d = G.details(self.store, rec)
+        if d is None or not d.get("accept_by"):
+            raise Refusal(f"{eid} is not an invitation waiting to be accepted")
+        if any(a["engagement"] == eid for a in doc.get("activations", [])):
+            raise Refusal(f"{eid} is accepted already")
+        signin = getattr(self, "_signin", None) or {}
+        acc = {"activation_id": self._next_id(doc, "activations", "AC", "activation_id", self._reserved()),
+               "engagement": eid, "anchor": actor, "at": now,
+               "amr": [str(x)[:40] for x in (signin.get("amr") or []) if isinstance(x, str)][:10]}
+        if signin.get("acr"):
+            acc["acr"] = str(signin["acr"])[:200]
+        return {"activations": [acc]}, "accept the invitation"
+
+    def _build_end_engagement(self, doc: dict, actor: str, body: dict, now: datetime) -> tuple[dict, str]:
+        """End an engagement early (review R16, decision 0038 point 6): its end moves to now, never later, and everything
+        resting on it ends with it (the effective end, point 7). The root, the security officer, its sponsor, or its
+        own person (leaving) may end it; the why is a note outside the log. Narrowing only: nothing is granted."""
+        from keyclerk import engagements as G
+        eid = guard.ident(body.get("engagement"), "engagement")
+        rec = next((e for e in doc.get("engagements", []) if e["engagement_id"] == eid), None)
+        old = G.details(self.store, rec) if rec else None
+        may = rec is not None and (self._sees_all(doc, actor, now) or D.same(doc, actor, rec["person"])
+                                   or (old is not None and old.get("sponsor") and D.same(doc, actor, old["sponsor"])))
+        if not may:
+            if self._sees_all(doc, actor, now):
+                raise Refusal(f"there is no engagement {eid}")
+            raise Refusal("only the root, the security officer, the engagement's sponsor or its own person ends it")
+        if old is None:
+            raise Refusal(f"{eid} has no details on record (erased): it counts as ended already")
+        if old.get("end") and G._ts(old["end"]) <= now:
+            raise Refusal(f"{eid} ended already ({old['end']})")
+        reason = self._reason(body)
+        try:
+            _, dig = G.stage(self.store, old, {"end": now.strftime("%Y-%m-%dT%H:%M:%SZ")})
+        except ValueError as e:
+            raise Refusal(str(e)) from None
+        self._end_note(eid, now, reason, "ended")
+        return ({"engagements": [{**rec, "digest": dig}]},
+                f"end {self._name(doc, rec['person'])}'s {old['kind']} engagement now")
 
     def migration(self, who: dict) -> dict:
         """The migration as it stands (point 26): what it would make, who needs a person record or an issuer first, and
@@ -3369,6 +3624,66 @@ class Desk:
         t, src = min(found, key=lambda x: x[0])
         return (t, None) if t >= own else (t, src)
 
+    def my_reviews(self, who: dict) -> dict:
+        """Decision 0043 in the web app: the deputies you named for your engagements' reviews, the sponsors whose deputy
+        you are, the renewals due for you now (as the sponsor, or once escalated as their deputy or the root) with what
+        each allows, and whom you may name. A renewal is done from here: a deputy need not see the person's page."""
+        from keyclerk import engagements as G
+        from keyclerk import renewals as RN
+        doc, now = self.store.load(), self.clock()
+        self._may_read(doc, who)
+        out = {"deputies": [], "deputy_for": [], "due": [], "candidates": [], "may_name": False}
+        a = who.get("anchor")
+        if not a:
+            return out
+        me = self._anchor(a)
+        recent = now - timedelta(days=30)
+        for x in doc.get("sponsor_deputies", []):
+            rev = next((r for r in doc.get("admin_revocations", []) if r["id"] == x["deputy_id"]), None)
+            ended_at = guard.timestamp(rev["at"]) if rev else guard.timestamp(x["end"])
+            if ended_at <= recent:
+                continue
+            row = {"deputy_id": x["deputy_id"], "at": _iso(guard.timestamp(x["at"])), "end": _iso(guard.timestamp(x["end"])),
+                   "ended": ended_at <= now and _iso(ended_at) or None}
+            if D.same(doc, me, x["sponsor"]):
+                out["deputies"].append({**row, "deputy": x["deputy"], "deputy_name": self._name(doc, x["deputy"])})
+            elif D.same(doc, me, x["deputy"]):
+                out["deputy_for"].append({**row, "sponsor_name": self._name(doc, x["sponsor"])})
+        recs = {e["engagement_id"]: e for e in doc.get("engagements", [])}
+        for e in recs.values():
+            d = G.details(self.store, e)
+            if not d or not d.get("end") or not d.get("sponsor") or D.same(doc, me, e["person"]):
+                continue
+            from keyclerk import lifecycle
+            if lifecycle.derive(doc, self.store, e["engagement_id"], now)["state"] != "recert":
+                continue
+            k = G.kinds(doc).get(d["kind"]) or {}
+            before = int(k.get("review_before_days") or 0)
+            role = RN.reviewer_role(doc, d, before, me, now, RN.renewals_of(doc, e["engagement_id"]))[0]
+            if role is None:
+                continue
+            row = {"engagement": e["engagement_id"], "person": self._name(doc, e["person"]) or e["person"],
+                   "kind": d["kind"], "end": d["end"], "as": role,
+                   "sponsor_name": self._name(doc, d["sponsor"]),
+                   "renew_until": None if role == "sponsor" else _iso(G._ts(d["end"]) + timedelta(days=before))}
+            out["due"].append(row)
+        out["due"].sort(key=lambda r: r["end"])
+        names_me = any(D.same(doc, me, x["deputy"]) for x in doc.get("sponsor_deputies", [])
+                       if guard.timestamp(x["at"]) <= now < guard.timestamp(x["end"]) and not RN._revoked(doc, x["deputy_id"], now))
+
+        def details_of(eid):
+            return G.details(self.store, recs[eid]) if eid in recs else None
+        if not names_me and not G.sponsor_errors(doc, details_of, me, "", None, None, now):
+            out["may_name"] = True
+            for p in doc.get("persons", []):
+                if p.get("kind") != "tenant" or any(D.same(doc, me, x) for x in p["anchors"]):
+                    continue
+                if not G.sponsor_errors(doc, details_of, p["anchors"][0], "", None, None, now):
+                    out["candidates"].append({"anchor": p["anchors"][0], "person": self._name(doc, p["anchors"][0])
+                                              or p["person"]})
+            out["candidates"].sort(key=lambda c: c["person"])
+        return out
+
     def my_leases(self, who: dict) -> list[dict]:
         """The leases this person holds (#24): what each is for, who sponsors it and whom to ask, and when it really
         ends; one that ended in the last 30 days stays in view. Nothing of other people's leases."""
@@ -3402,8 +3717,10 @@ class Desk:
             return self.soar_propose(who, body)
         with self.lock:
             doc, now = self.store.load(), self.clock()
-            actor = self._actor(doc, who)
+            actor = (self._redeemer(doc, who) if body.get("action") == "redeem_invitation"     # 0042: a person new
+                     else self._actor(doc, who))                                                # to the records
             self._throttle(who)
+            self._signin = {k: who.get(k) for k in ("amr", "acr", "email", "email_verified", "idp")}   # 1b, 0042
             try:
                 add, what = self.build(doc, actor, body, now)
             except (Refusal, guard.InputRejected) as e:   # an attempt beyond what one holds is on record too
@@ -3460,8 +3777,8 @@ class Desk:
                 ceiling, _ = self._current_ceiling(doc, e, e["edge_id"], now)
             except Exception:   # noqa: BLE001 - a warning, never a reason to refuse the change
                 continue
-            if not ceiling:
-                continue
+            if not ceiling or (ceiling.get("rolling") and ceiling.get("max_lease_hours")):
+                continue                    # a rolling ceiling carries any membership, one window at a time (#53)
             cap = int(ceiling.get("max_lease_hours", 0))
             ents = {t["entitlement"] for t in e.get("targets", [])}
             for m in new:
@@ -3829,7 +4146,7 @@ class Desk:
     def _with_approvals(recs: dict, approvers: list[str]) -> dict:
         add = copy.deepcopy(recs)
         for kind in ("memberships", "delegations", "approvers", "badges", "edges", "person_keys", "edge_visit_leases", "edge_rotations",
-                     "review_decisions"):
+                     "edge_node_ends", "review_decisions"):
             for r in add.get(kind, []):
                 r["approved_by"] = sorted(set(r.get("approved_by", [])) | set(approvers))
         return add
@@ -4029,7 +4346,45 @@ class Desk:
                                  "reason": __import__("keyclerk.notes", fromlist=["read"]).read(
                                      self.store, x["suspension_id"], x),     # the note, kept out of the log (0038)
                                  "lifted": _iso(guard.timestamp(x["lifted"]["at"])) if x.get("lifted") else None}
-                                for x in doc.get("suspensions", []) if D.same(doc, x["anchor"], anchor)]}
+                                for x in doc.get("suspensions", []) if D.same(doc, x["anchor"], anchor)],
+                "engagements": self._engagements_of(doc, anchor, who.get("anchor"), now)}
+
+    def _engagements_of(self, doc: dict, anchor: str, viewer: str | None, now: datetime) -> list[dict]:
+        """A person's engagements on their page (decision 0038): what each is, its state, and whether the viewer may
+        end it now (the root, the security officer, its sponsor, or its own person: end_engagement)."""
+        from keyclerk import engagements as G
+        names = {o["issuer"]: o["name"] for o in doc.get("connected_organisations", [])}
+        out = []
+        for e in doc.get("engagements", []):
+            if not D.same(doc, e["person"], anchor):
+                continue
+            d = G.details(self.store, e)
+            if d is None:                                 # erased or altered: it counts as ended (point 4)
+                out.append({"engagement": e["engagement_id"], "state": "no_details", "may_end": False})
+                continue
+            ended = bool(d.get("end")) and G._ts(d["end"]) <= now
+            state = ("ended" if ended else "not_started" if G._ts(d["start"]) > now
+                     else "unconfirmed" if not G.counts(doc, d) else "active")
+            from keyclerk import lifecycle
+            derived = lifecycle.derive(doc, self.store, e["engagement_id"], now)["state"]     # 0038 section 4
+            if derived in ("invited", "suspended", "offboarded", "disabled", "recert") or (derived == "expired"
+                                                                                           and not ended):
+                state = derived
+            mine = bool(viewer) and D.same(doc, viewer, anchor)
+            renew = None                                  # decision 0043: who may renew it, as what
+            if viewer and not mine and derived in ("active", "recert") and d.get("end") and d.get("sponsor"):
+                from keyclerk import renewals as RN
+                k = G.kinds(doc).get(d["kind"]) or {}
+                renew = RN.reviewer_role(doc, d, int(k.get("review_before_days") or 0), self._anchor(viewer), now,
+                                         RN.renewals_of(doc, e["engagement_id"]))[0]
+            may = not ended and bool(viewer) and (self._sees_all(doc, viewer, now) or D.same(doc, viewer, anchor)
+                                                  or (bool(d.get("sponsor")) and D.same(doc, viewer, d["sponsor"])))
+            out.append({"engagement": e["engagement_id"], "kind": d["kind"], "state": state,
+                        "may_accept": mine and derived == "invited", "accept_by": d.get("accept_by"),
+                        "organisation": names.get(d["organisation"], d["organisation"]),
+                        "sponsor": self._name(doc, d["sponsor"]) if d.get("sponsor") else None,
+                        "start": d["start"], "end": d.get("end"), "may_end": may, "may_renew": renew})
+        return sorted(out, key=lambda x: (x["state"] == "ended", x.get("start") or ""))
 
     def person_graph(self, who: dict, anchor: str, at: str | None = None) -> dict:
         """One person's graph at a moment (decision 0009): what view.rego lets this viewer see. Every look is logged."""

@@ -1,0 +1,74 @@
+# Where partners reach the desk (P1, W1; draft decision 0040). Placements as facts; tools/model_desk_placement.py
+# derives the properties from these facts, never from the prose. Revised after the adversarial review of 2026-11-30
+# (docs/reviews/2026-11-30-0040-review.md): reads follow calls as well as forwards, the broker holds what Keycloak
+# holds, partners are counted, connections have a direction, and the signer's check of the actor is a fact.
+#
+# Per component:
+#   zone       internet | dmz | home
+#   opened_by  who may open a connection to it (internet, dmz, home); a connection a home component opens outward to
+#              the DMZ is listed on the DMZ side as opened_by: [home]
+#   preauth    its own code runs on requests before any sign-in is checked
+#   holds      data kinds it keeps
+#   forwards   components a partner's request is passed to (their code runs for it)
+#   calls      [{to, ops}]: what it may ask of another component; ops from read | propose | admin
+#   trusts     components whose sign-ins or tokens it accepts
+#   tenants    one | all: how many partners one instance serves (partners only)
+#
+# signer settings, each placement derived under both:
+#   today:        the signer checks a proposer's own proof only for elevated and privileged records, delegations and
+#                 root-made records (approvals.py); a seat's `by` is the proposer's word
+#   proofs_built: the signer verifies a per-change actor proof for every partner action and binds the actor's
+#                 organisation to the pool (review D1, D3)
+data_kinds:
+  partner_data: {personal: true, text: "partners' pools, seats, people and requests"}
+  all_records: {personal: true, text: "every record of the home"}
+  personal_side: {personal: true, text: "personal data in the side tables (notes, engagement details, lobby requests)"}
+  admin_api: {personal: false, text: "the administrative actions of the root and the officers"}
+  credentials: {personal: true, text: "accounts, credentials and sessions of everyone who signs in"}
+  token_signing_key: {personal: false, text: "the broker's realm keys: whoever holds them signs in as anyone"}
+  session_key: {personal: false, text: "the desk's session-cookie key"}
+  signer_token: {personal: false, text: "the credential a desk proposes and reads with at the signer"}
+
+common:
+  lobby: {zone: dmz, opened_by: [internet, home], preauth: true, holds: [], serves_partners: true}
+  broker: {zone: dmz, opened_by: [internet, home], preauth: true,
+           holds: [credentials, token_signing_key], serves_partners: true}
+  signer: {zone: home, opened_by: [home], preauth: true, holds: [all_records]}
+  desk: {zone: home, opened_by: [home], preauth: true,
+         holds: [all_records, personal_side, admin_api, session_key, signer_token],
+         calls: [{to: signer, ops: [read, propose]}], trusts: [broker]}
+
+placements:
+  none:
+    label: "No desk for externals (0.31 today)"
+    components: {}
+    partner_actions: "requests and reports through the lobby; insiders key seats"
+  proxy:
+    label: "Proxy in the DMZ, the desk itself behind it"
+    components:
+      proxy: {zone: dmz, opened_by: [internet], preauth: true, holds: [], forwards: [desk], serves_partners: true}
+      desk: {zone: home, opened_by: [home, dmz], preauth: true,
+             holds: [all_records, personal_side, admin_api, session_key, signer_token, partner_data],
+             calls: [{to: signer, ops: [read, propose]}], trusts: [broker], tenants: all}
+    note: "every change is POST /changes with the action in the body (api.py:75): a path allow-list forwards the
+      root's and the officers' actions too; only a body-aware action filter or a partner route narrows it (X1)"
+  proxy_partner_process:
+    label: "Proxy in the DMZ, a partner-only desk process in the home (own routes, own projection)"
+    components:
+      proxy: {zone: dmz, opened_by: [internet], preauth: true, holds: [], forwards: [partner_desk], serves_partners: true}
+      partner_desk: {zone: home, opened_by: [home, dmz], preauth: true, holds: [partner_data],
+                     calls: [{to: signer, ops: [propose]}], trusts: [broker], tenants: all, serves_partners: true}
+  dmz_desk_push:
+    label: "Partner desk in the DMZ, proposing into the signer"
+    components:
+      partner_desk: {zone: dmz, opened_by: [internet, home], preauth: true, holds: [partner_data],
+                     calls: [{to: signer, ops: [propose]}], trusts: [broker], tenants: all, serves_partners: true}
+      signer: {zone: home, opened_by: [home, dmz], preauth: true, holds: [all_records]}
+  dmz_desk_pull:
+    label: "Partner desk in the DMZ; the home pulls its proposals and pushes its projection (outbound only, as the
+      lobby)"
+    components:
+      partner_desk: {zone: dmz, opened_by: [internet, home], preauth: true, holds: [partner_data],
+                     queues_for: signer, trusts: [broker], tenants: all, serves_partners: true}
+      puller: {zone: home, opened_by: [home], preauth: false, holds: [signer_token],
+               calls: [{to: signer, ops: [propose]}, {to: partner_desk, ops: [read]}]}
