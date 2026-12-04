@@ -37,10 +37,11 @@ Starts as `python -m keyclerk.api`.
 
 Starts as `python -m keyclerk.reconcile`.
 
-- Required flags: `--config`, `--keycloak`, `--realm`, `--secret-file`, `--state`
-- Files that must exist when given: `--config`, `--secret-file`, `--reader-secret-file`, `--mark-key`, `--signer-token`, `--records`
+- Required flags: `--config`, `--keycloak`, `--realm`, `--state`
+- Files that must exist when given: `--config`, `--secret-file`, `--key-file`, `--reader-secret-file`, `--reader-key-file`, `--maker-secret-file`, `--maker-key-file`, `--mark-key`, `--signer-token`, `--records`
 - Directories: `--state`
 - Configuration keys: `approvals.acr`
+- the writer's credential: --secret-file or --key-file (private_key_jwt), one of them
 - --records (the YAML store) or --log-replica with --signer and --records-key
 - --mark-key: the broker keeps a high-water mark the reconciler signs (0.27.0)
 - approvals.proofs required: --approval-issuer and --approval-audience

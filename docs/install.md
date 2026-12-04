@@ -414,6 +414,42 @@ user). A mark that does not verify, or records older than the mark, refuse the r
 required are still removed, and the run reports an incident. Upgrading from 0.26.x, run the reconciler once with
 `--adopt-mark`: it signs the existing unsigned mark when that mark is not ahead of the records.
 
+## The writer's and reader's keys instead of secrets (0.32.x)
+The reconciler's writer and reader clients can prove themselves with a signed assertion (private_key_jwt, RFC 7523)
+instead of a client secret, so the broker holds only their public keys and no shared secret exists to leak from a realm
+export, a backup or a setup client. For each client:
+1. `python -m keyclerk.clientkey new /etc/keyclerk/writer.key` writes a P-256 key readable by its owner only (never
+   over an existing file) and prints the public JWKS; `python -m keyclerk.clientkey jwks FILE` prints it again.
+2. In Keycloak, set the client's authenticator to "Signed JWT" (`clientAuthenticatorType: client-jwt`) with the JWKS as
+   its keys (attributes `use.jwks.string: "true"` and `jwks.string`), and remove its secret.
+3. Start the reconciler with `--key-file` in place of `--secret-file` (and `--reader-key-file` in place of
+   `--reader-secret-file`). When it reaches the broker on an internal URL, `--assertion-audience` names the realm's
+   public issuer, which is the audience the broker expects.
+The key id is the key's RFC 7638 thumbprint, so the JWKS and the assertions agree without configuration. To rotate,
+add the new key's JWK to the client's JWKS, switch the file, then remove the old JWK.
+
+## The split writer: a writer that creates no groups (0.32.x)
+By default the reconciler's writer creates KeyClerk's groups itself, so it holds the right to manage groups, and in
+Keycloak that right reaches every group in the realm (rename, delete). With a group maker the writer needs no such
+right: `--maker-client` with `--maker-secret-file` or `--maker-key-file` names a separate client that only creates
+groups, with KeyClerk's marker in the same call. The reconciler fetches its token only in a run that needs a new
+group, and the run counts those uses. The writer then writes memberships through the admin API.
+
+The realm, as measured on Keycloak 26.8.2 (`tools/live_keycloak/writer_scope_check.py`), with fine-grained admin
+permissions v2 on:
+- the writer's service account: Groups `view` and `manage-membership` on all groups; Users `view` and
+  `manage-group-membership` on all users; Groups `view` and `manage` on the `keyclerk-state` group alone;
+- the reader keeps its own read rights; the maker's service account holds the realm-management role `manage-users`;
+- for each privileged group (administrators, break-glass), a permission on that group whose policy is the writer's
+  service account with negative logic, so the writer can never add anyone to it.
+
+Two properties of Keycloak's permissions shape this. Every permission that applies to a group must grant: two clients
+cannot hold different all-groups permissions, which is why the maker has a role instead. And a permission on a named
+group replaces the all-groups ones for that group: that is what keeps the writer's `manage` to its state group and
+what makes the deny on a privileged group hold. Keycloak 26.8.2 cannot narrow the writer's memberships to KeyClerk's
+own groups: a permission names groups, it does not follow a prefix, and rights on a parent group do not reach its
+children. KeyClerk itself writes only groups that carry its marker.
+
 ## Rotating the records key (0.29.0)
 The records key never names its successor: the trustees do (decision record of #41). Before the first rotation:
 - write the trustee set (`kc-trustees-v1`, at least two security officers and two root trust owners, nobody in both

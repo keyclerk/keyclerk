@@ -3,6 +3,19 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## 0.32.1 (2026-12-04)
+- The reconciler's writer and reader can authenticate with private_key_jwt (RFC 7523) instead of a client secret:
+  `python -m keyclerk.clientkey new|jwks` makes a P-256 key and prints its public JWKS for the client.
+  **Upgrading:** new reconciler flags `--key-file`, `--reader-key-file` and `--assertion-audience`; `--secret-file`
+  is no longer required on its own, the reconciler needs one of `--secret-file` or `--key-file`. Nothing changes for
+  a deployment that keeps its secrets.
+- The split writer: with `--maker-client`, a separate group maker creates KeyClerk's groups (with the marker in one
+  call, its token fetched only when a group is needed), and the writer keeps only the rights to view groups, change
+  memberships and update its state group: it can create, rename or delete no group. The realm's permissions, as
+  measured on Keycloak 26.8.2, are in the install guide.
+  **Upgrading:** new reconciler flags `--maker-client`, `--maker-secret-file` and `--maker-key-file`; without them
+  nothing changes.
+
 ## 0.32.0 (2026-12-03)
 - Edge protocol 1.9: the bundle names a two-node edge's active node, and a node it does not name takes no new lease.
   The desk moves the active node only when the recorded one is silent or ended, or on a verified break-glass

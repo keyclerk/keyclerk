@@ -35,6 +35,7 @@ class Scim:
     def __init__(self):
         self.users, self.groups, self.logouts, self.roles = {}, {}, [], {}
         self.children = {}            # parent group id -> child group ids (Keycloak's hierarchy; SCIM does not show it)
+        self.calls = []               # (method, path, bearer token) of every request
 
     def add_user(self, anchor, dept=None, title=None, active=True, modified="2026-10-20T10:00:00Z"):
         uid = str(uuid.uuid4())
@@ -71,7 +72,12 @@ def serve(data: Scim):
             page = items[start - 1:start - 1 + count]
             return {"totalResults": len(items), "startIndex": start, "itemsPerPage": len(page), "Resources": page}
 
+        def _seen(self):
+            data.calls.append((self.command, urlparse(self.path).path,
+                               (self.headers.get("Authorization") or "").removeprefix("Bearer ")))
+
         def do_GET(self):
+            self._seen()
             u = urlparse(self.path)
             q = parse_qs(u.query)
             parts = u.path.split("/")
@@ -103,7 +109,13 @@ def serve(data: Scim):
             self._send(404)
 
         def do_POST(self):
+            self._seen()
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if "/admin/realms/" in self.path and self.path.endswith("/groups"):   # admin API: Location, no body
+                gid = str(uuid.uuid4())
+                data.groups[gid] = {"id": gid, "displayName": body["name"], "members": [],
+                                    "attributes": body.get("attributes", {})}
+                return self._send(201)
             if self.path.endswith("/Groups"):
                 gid = str(uuid.uuid4())
                 data.groups[gid] = {"id": gid, "displayName": body["displayName"], "members": []}
@@ -114,14 +126,22 @@ def serve(data: Scim):
             self._send(404)
 
         def do_PUT(self):
+            self._seen()
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}")
+            parts = urlparse(self.path).path.split("/")
+            if len(parts) > 4 and parts[-2] == "groups" and parts[-4] == "users":   # admin API: add a member
+                g = data.groups.get(parts[-1])
+                if g is not None and parts[-3] not in [m["value"] for m in g["members"]]:
+                    g["members"].append({"value": parts[-3]})
+                return self._send(204 if g else 404)
             g = data.groups.get(self.path.split("/")[-1])
             if g is not None:
                 g["attributes"] = body.get("attributes", {})
             self._send(204 if g else 404)
 
         def do_DELETE(self):
+            self._seen()
             parts = urlparse(self.path).path.split("/")             # .../users/{uid}/groups/{gid}: the admin API
             g = data.groups.get(parts[-1]) if parts[-2] == "groups" and parts[-4] == "users" else None
             if not g:
@@ -130,6 +150,7 @@ def serve(data: Scim):
             self._send(204)
 
         def do_PATCH(self):
+            self._seen()
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             g = data.groups.get(self.path.split("/")[-1])
             if not g:

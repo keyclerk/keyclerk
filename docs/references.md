@@ -15,10 +15,13 @@ contract an edge implements, has its own list: github.com/keyclerk/edge-protocol
 - [RFC9449] D. Fett et al., *OAuth 2.0 Demonstrating Proof of Possession (DPoP)*: sender-constrained API tokens.
   <https://www.rfc-editor.org/rfc/rfc9449>
 - [RFC7519] M. Jones, J. Bradley, N. Sakimura, *JSON Web Token (JWT)*. <https://www.rfc-editor.org/rfc/rfc7519>
+- [RFC7523] M. Jones, B. Campbell, C. Mortimore, *JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication
+  and Authorization Grants*: the reconciler's clients authenticating with a key (private_key_jwt).
+  <https://www.rfc-editor.org/rfc/rfc7523>
 - [RFC7515] M. Jones, J. Bradley, N. Sakimura, *JSON Web Signature (JWS)*: RS256 tokens from the broker.
   <https://www.rfc-editor.org/rfc/rfc7515>
 - [RFC7517] M. Jones, *JSON Web Key (JWK)*: the broker's published keys. <https://www.rfc-editor.org/rfc/rfc7517>
-- [RFC7638] M. Jones, N. Sakimura, *JSON Web Key (JWK) Thumbprint*: the DPoP key a token is bound to.
+- [RFC7638] M. Jones, N. Sakimura, *JSON Web Key (JWK) Thumbprint*: the DPoP key a token is bound to; a client key's id.
   <https://www.rfc-editor.org/rfc/rfc7638>
 - [RFC7643] P. Hunt et al., *System for Cross-domain Identity Management: Core Schema*.
   <https://www.rfc-editor.org/rfc/rfc7643>

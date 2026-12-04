@@ -4,6 +4,8 @@ The order of work. Which issues belong to a version is its GitHub milestone; thi
 direction. It changes in the pull request that adds or moves an issue. Versions after the next one may move.
 
 ## Done
+- 0.32.1: least privilege in the broker, first part: private_key_jwt for the reconciler's writer and reader, and
+  the split writer, whose writer can create, rename or delete no group (both measured on Keycloak 26.8.2).
 - 0.32.0: the external lifecycle end to end: a lobby request accepted into an invitation and an engagement through
   the organisation's own sign-in (#21); activations, the derived state and the twelve rules with their conformance
   set of states, transitions and counterexamples (#45 slice 1b); engagement renewal and the sponsor's deputy, with an
@@ -48,6 +50,13 @@ release train the edge protocol stays at 1.9, the record kinds stay as they are,
    and lease, a proposer's reason, and the list confirmation.
 3. Seams for another identity provider: endpoints from OIDC discovery, the anchor and roles claims set by
    configuration, approval proofs as claims that must hold, and a records-only mode without broker writes.
+4. Least privilege in the broker: KeyClerk's groups under one parent group or a reserved prefix, so the writer holds
+   membership rights on those only; private_key_jwt for the writer and reader clients; a conformance vector for a
+   visit lease outside the offline horizon. Released in 0.32.1: private_key_jwt (`--key-file`, `keyclerk.clientkey`) and the split
+   writer (`--maker-client`), both measured on Keycloak 26.8.2. A parent group cannot confine the writer on 26.8.2;
+   it waits for group permissions that extend to children (keycloak/keycloak#43865).
+
+Work that needs a new edge protocol version or new record kinds waits for 0.33.0 (its milestone holds the issues).
 
 Receiving credentials from EU digital identity wallets (#46) and a proximity reader at the desk (#47) wait until
 Belgium publishes its wallet.
