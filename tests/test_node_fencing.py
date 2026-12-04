@@ -106,8 +106,9 @@ def test_a_node_saying_it_was_elected_does_not_fence_the_active_node_that_still_
     _report(desk, n1)
     desk._node_seen("plant-u", n1, last_pull=E._iso(desk.clock()))
     assert desk.edge_store.state("plant-u")["active_node"] == n1
-    _report(desk, n2)
-    _report(desk, n2)
+    said = E._iso(desk.clock())                       # one statement, sent twice: raised once (not per second)
+    _report(desk, n2, at=said)
+    _report(desk, n2, at=said)
     st = desk.edge_store.state("plant-u")
     assert st["active_node"] == n1
     assert [i["kind"] for i in desk.edge_store.incidents("plant-u")].count("activation_conflict") == 1

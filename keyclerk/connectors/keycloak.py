@@ -19,6 +19,14 @@ also logs the person out when a membership is removed (a removed membership does
 Managed groups only: a group path /grants/<x> or /leases/<x> is the SCIM displayName grants:<x> or
 leases:<x>; nothing else is ever read or written.
 
+The split writer (a deployment's writer-scope ask, measured on Keycloak 26.8.2 with tools/live_keycloak/writer_scope_check.py):
+with a group maker, the writer holds only fine-grained permissions to view groups and change memberships, plus view and
+manage on its state group, so it can create, rename or delete no group; a separate maker client, whose token is fetched
+only when a group must be created, creates each managed group with its marker in one admin call. Memberships are then
+written through the admin API (the path measured with those rights). Keycloak 26.8.2 cannot narrow memberships to
+KeyClerk's groups (a permission names groups; a parent group's rights do not reach its children), so a realm denies the
+writer on its privileged groups instead.
+
 Active Directory groups are not written here: Keycloak's LDAP federation (read-only) and its group mapper in LDAP_ONLY
 mode carry grant groups into a dedicated OU.
 """
@@ -213,6 +221,8 @@ class KeycloakTarget(ScimTarget):
     marker: str = "keyclerk.managed"                 # set on every group KeyClerk creates
     state_group: str = "keyclerk-state"             # holds the high-water mark: the newest revision applied
     logout_on_removal: bool = True                   # needs a credential that may manage users (decision 0003)
+    maker: object = None                             # () -> token of the group maker: the split writer; None: the
+    #                                                  writer creates groups through SCIM
     max_attributions: int = 20                       # admin-event lookups per run
     privileged_roles: tuple = ()                     # beside every realm-management role: "realm:NAME" or "CLIENT:NAME"
     max_console_events: int = 200                    # role-mapping admin events read per type per run
@@ -224,13 +234,23 @@ class KeycloakTarget(ScimTarget):
         if self.base == "http://localhost/scim/v2":
             self.base = f"{self.keycloak}/realms/{self.realm}/scim/v2"
         super().__post_init__()
+        self._maker_token = None
+        self.maker_uses = 0                          # groups created with the maker's token in this run
 
-    def _admin(self, path: str, params: dict | None = None, method: str = "GET", body=None, write: bool = False):
+    def _as_maker(self) -> str:
+        if self._maker_token is None:
+            self._maker_token = self.maker()
+        self.maker_uses += 1
+        return self._maker_token
+
+    def _admin(self, path: str, params: dict | None = None, method: str = "GET", body=None, write: bool = False,
+               maker: bool = False):
         self.spend()
         guard.ident(self.realm, "realm")
         url = (f"{guard.broker_url(self.keycloak)}/admin/realms/{urllib.parse.quote(guard.name(self.realm, 'realm'), safe='')}{path}"
                + (f"?{urllib.parse.urlencode(params)}" if params else ""))
-        tok = (self.admin_token or self.token) if write else (self.reader_token or self.admin_token or self.token)
+        tok = self._as_maker() if maker else \
+            (self.admin_token or self.token) if write else (self.reader_token or self.admin_token or self.token)
         req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
         try:
@@ -257,12 +277,25 @@ class KeycloakTarget(ScimTarget):
             return g
         if not create:
             return None
+        if self.maker is not None:
+            return {"id": self._make(display_name(path))}
         g = super().group(path, create=True)
         gid = guard.uuid(g.get("id"), "group id")
         rep_ = self._admin(f"/groups/{gid}") or {}
         rep_["attributes"] = {**(rep_.get("attributes") or {}), self.marker: ["true"]}
         self._admin(f"/groups/{gid}", method="PUT", body=rep_, write=True)
         return g
+
+    def _make(self, name: str, extra: dict | None = None) -> str:
+        """A top-level group created by the maker with the marker in the same call; its id, read back by the reader
+        and checked to be the one group of that name, carrying the marker."""
+        self._admin("/groups", method="POST", maker=True,
+                    body={"name": name, "attributes": {self.marker: ["true"], **(extra or {})}})
+        hits = [g for g in (self._admin("/groups", {"search": name, "exact": "true", "briefRepresentation": "false"})
+                            or []) if g.get("name") == name]
+        if len(hits) != 1 or (hits[0].get("attributes") or {}).get(self.marker) != ["true"]:
+            raise PermissionError(f"{name}: the group the maker created does not read back as one marked group")
+        return guard.uuid(hits[0].get("id"), "group id")
 
     def read_full(self) -> set:
         """Memberships of the managed groups, through the admin API (Keycloak's SCIM does not report them)."""
@@ -351,6 +384,10 @@ class KeycloakTarget(ScimTarget):
                 raise PermissionError("KeyClerk never adds a member to a child group")
             self._admin(f"/users/{guard.uuid(uid)}/groups/{guard.uuid(gid)}", method="DELETE", write=True)
             return
+        if self.maker is not None:                       # the split writer: memberships through the admin API
+            self._admin(f"/users/{guard.uuid(uid)}/groups/{guard.uuid(gid)}", method="PUT" if op == "add" else "DELETE",
+                        write=True)
+            return
         super()._members(gid, op, uid)
 
     def _state(self) -> dict | None:
@@ -373,6 +410,9 @@ class KeycloakTarget(ScimTarget):
 
     def set_high_water(self, revision: str) -> None:
         rep_ = self._state()
+        if rep_ is None and self.maker is not None:
+            self._make(self.state_group, {"keyclerk.revision": [str(revision)]})
+            return
         if rep_ is None:
             self._admin("/groups", method="POST", write=True,
                         body={"name": self.state_group, "attributes": {self.marker: ["true"], "keyclerk.revision": [str(revision)]}})

@@ -18,7 +18,9 @@ A run applies a records revision only when it passes everything the engine knows
 8. a logout that fails is queued and retried every run until it succeeds; its age is reported;
 9. every run, failed or not, is one line in the run log (rotated), with its findings and the configuration's hash.
 The broker's credentials are never kept: each run exchanges the client secrets (mounted files, or the vault where one
-runs) for access tokens of a few minutes; the writer and the reader are separate clients.
+runs) for access tokens of a few minutes; the writer and the reader are separate clients. With --key-file and
+--reader-key-file a client proves itself with a signed assertion instead (private_key_jwt, keyclerk.clientkey): the
+broker then holds only public keys.
 
     python -m keyclerk.reconcile --config keyclerk.yaml --records records.yaml --keycloak https://id.example \\
         --realm example --secret-file /run/secrets/writer --reader-client keyclerk-reader \\
@@ -50,18 +52,44 @@ class Refused(Exception):
 
 # --- credentials --------------------------------------------------------------------------------------------------
 
-def token(keycloak: str, realm: str, client: str, secret: str) -> str:
-    """A short-lived access token for one of the reconciler's own clients (client credentials)."""
+def token(keycloak: str, realm: str, client: str, secret: str | None = None, key_file: str | None = None,
+          audience: str | None = None) -> str:
+    """A short-lived access token for one of the reconciler's own clients (client credentials): with a client secret,
+    or with a client assertion signed by the client's key (private_key_jwt, RFC 7523), whose audience is the realm's
+    issuer unless given (a broker reached on an internal URL names its public issuer)."""
+    from keyclerk import clientkey
     guard.name(realm, "realm")
     guard.name(client, "client")
-    data = urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": client, "client_secret": secret}).encode()
-    url = f"{guard.broker_url(keycloak)}/realms/{urllib.parse.quote(realm, safe='')}/protocol/openid-connect/token"
+    base = f"{guard.broker_url(keycloak)}/realms/{urllib.parse.quote(realm, safe='')}"
+    form = {"grant_type": "client_credentials", "client_id": client}
+    if key_file:
+        try:
+            key, alg = clientkey.load(key_file)
+        except clientkey.KeyRefused as e:
+            raise Refused(str(e)) from None
+        form |= {"client_assertion_type": clientkey.CLIENT_ASSERTION_TYPE,
+                 "client_assertion": clientkey.assertion(key, alg, client, audience or base)}
+    elif secret:
+        form["client_secret"] = secret
+    else:
+        raise Refused(f"{client}: neither a client secret nor a client key")
+    data = urllib.parse.urlencode(form).encode()
+    url = f"{base}/protocol/openid-connect/token"
     with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=30) as r:
         body = guard.read_response(r)
     tok = body.get("access_token") if isinstance(body, dict) else None
     if not isinstance(tok, str) or len(tok) > 16384:
         raise Refused("the broker returned no usable token")
     return tok
+
+
+def _maker(args, audience: str | None):
+    """The group maker's token, fetched only when a group must be created (the split writer), or None."""
+    if not getattr(args, "maker_client", None):
+        return None
+    key = getattr(args, "maker_key_file", None)
+    return lambda: token(args.keycloak, args.realm, args.maker_client, None if key else _secret(args.maker_secret_file),
+                         key, audience)
 
 
 def _secret(path: str) -> str:
@@ -441,13 +469,18 @@ def run_once(args, at: datetime | None = None, target: KeycloakTarget | None = N
         state = State(Path(args.state), timedelta(seconds=max(60, 3 * args.interval)))
         state.lock()
         if target is None:
-            writer = token(args.keycloak, args.realm, args.client, _secret(args.secret_file))
-            reader = token(args.keycloak, args.realm, args.reader_client, _secret(args.reader_secret_file)) \
-                if args.reader_client else writer
+            aud = getattr(args, "assertion_audience", None)
+            writer = token(args.keycloak, args.realm, args.client,
+                           None if getattr(args, "key_file", None) else _secret(args.secret_file),
+                           getattr(args, "key_file", None), aud)
+            reader = token(args.keycloak, args.realm, args.reader_client,
+                           None if getattr(args, "reader_key_file", None) else _secret(args.reader_secret_file),
+                           getattr(args, "reader_key_file", None), aud) if args.reader_client else writer
             target = KeycloakTarget(keycloak=args.keycloak, realm=args.realm, token=writer, admin_token=writer,
                                     reader_token=reader, marker=lim["managed_marker"],
                                     logout_on_removal=lim.get("logout_on_removal", True),
-                                    privileged_roles=tuple(lim.get("privileged_roles", ())))
+                                    privileged_roles=tuple(lim.get("privileged_roles", ())),
+                                    maker=_maker(args, aud))
         if getattr(args, "log_replica", None):          # decision 0022 S5: the records are the signed change log
             doc, head, target, log_ids = _from_log(args, target)
             run["records_sha256"] = head                  # the head names this state as the hash names a revision
@@ -707,9 +740,18 @@ def parse(argv: list[str]):
     ap.add_argument("--keycloak", required=True)
     ap.add_argument("--realm", required=True)
     ap.add_argument("--client", default="keyclerk-reconciler")
-    ap.add_argument("--secret-file", required=True)
+    ap.add_argument("--secret-file", help="the writer's client secret; or --key-file")
+    ap.add_argument("--key-file", help="the writer's private key (PEM, keyclerk.clientkey): private_key_jwt instead "
+                                       "of a client secret")
     ap.add_argument("--reader-client")
     ap.add_argument("--reader-secret-file")
+    ap.add_argument("--reader-key-file", help="the reader's private key: private_key_jwt instead of a client secret")
+    ap.add_argument("--maker-client", help="the group maker: the only client that creates groups, used only when one "
+                                           "is needed; the writer then needs no right to create, rename or delete")
+    ap.add_argument("--maker-secret-file")
+    ap.add_argument("--maker-key-file", help="the maker's private key: private_key_jwt instead of a client secret")
+    ap.add_argument("--assertion-audience", help="with a key file: the audience of the client assertion, the realm's "
+                                                 "public issuer (default: --keycloak/realms/--realm)")
     ap.add_argument("--state", required=True)
     ap.add_argument("--signing-key")
     ap.add_argument("--allow-unsigned", action="store_true")
@@ -733,10 +775,26 @@ def parse(argv: list[str]):
     guard.broker_url(a.keycloak)
     guard.name(a.realm, "realm")
     guard.name(a.client, "client")
+    if bool(a.secret_file) == bool(a.key_file):
+        ap.error("the writer's credential: one of --secret-file or --key-file")
     if a.reader_client:
         guard.name(a.reader_client, "reader client")
-        if not a.reader_secret_file:
-            ap.error("--reader-client needs --reader-secret-file")
+        if bool(a.reader_secret_file) == bool(a.reader_key_file):
+            ap.error("--reader-client needs one of --reader-secret-file or --reader-key-file")
+    elif a.reader_secret_file or a.reader_key_file:
+        ap.error("--reader-secret-file and --reader-key-file need --reader-client")
+    if a.maker_client:
+        guard.name(a.maker_client, "maker client")
+        if a.maker_client in (a.client, a.reader_client):
+            ap.error("--maker-client must be its own client, neither the writer nor the reader")
+        if bool(a.maker_secret_file) == bool(a.maker_key_file):
+            ap.error("--maker-client needs one of --maker-secret-file or --maker-key-file")
+    elif a.maker_secret_file or a.maker_key_file:
+        ap.error("--maker-secret-file and --maker-key-file need --maker-client")
+    if a.assertion_audience:
+        guard.broker_url(a.assertion_audience)
+        if not (a.key_file or a.reader_key_file or a.maker_key_file):
+            ap.error("--assertion-audience is for a key file (--key-file or --reader-key-file)")
     if bool(a.records) == bool(a.log_replica):
         ap.error("one of --records (the YAML store) or --log-replica (the change log)")
     if a.log_replica and not (a.signer and a.records_key):

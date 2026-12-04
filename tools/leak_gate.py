@@ -44,9 +44,10 @@ RULES: list[tuple[str, re.Pattern]] = [
                                              + r"|\b[\w-]+\.(?:internal|lan|local)\b", re.I)),
     ("local path", re.compile(r"(?<![%\w])[A-Z]:\\|(?<![\w.-])/home/[\w.-]+/|/mnt/[a-z]/|\\" + "sresU"[::-1] + r"\\",
                               re.I)),     # not a Go format verb (%q:\n), not /home/ inside a URL
-    # whole tokens only; not a version after the @ (a workflow pinned by its tag: generator_generic_slsa3.yml@v2.1.0), not
-    # an OpenSSH algorithm name (sk-ssh-ed25519 at openssh.com), and not a name RFC 2606 / RFC 6761 reserve for examples
-    # (example.org, example.com, example.net, *.example, *.test, *.invalid, *.localhost), which can belong to no one
+    # whole tokens only; not a version after the @ (a workflow pinned by its tag:
+    # generator_generic_slsa3.yml@v2.1.0), not an OpenSSH algorithm name (sk-ssh-ed25519 at openssh.com), and not a
+    # name RFC 2606 / RFC 6761 reserve for examples (example.org, example.com, example.net, *.example, *.test,
+    # *.invalid, *.localhost), which can belong to no one
     ("e-mail address", re.compile(r"(?<![\w.+-])(?!(?:sk|ssh)-[\w.-]*@openssh\.com\b)[\w.+-]+@(?!v?\d+(?:\.\d+)+\b)"
                                   r"(?![\w.-]*(?:\bexample\.(?:org|com|net)|\.example|\.test|\.invalid|\.localhost)\b"
                                   r"(?![\w-])(?!\.[\w-]))[\w-]+\.[\w.-]+", re.I)),     # Zoe@Example.ORG is reserved too
