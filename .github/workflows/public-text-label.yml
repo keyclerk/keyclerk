@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: EUPL-1.2
+# Labels a pull request held-for-text-review when the public text check failed on it. The check's own run cannot:
+# a pull request's run has a read-only token. This runs the default branch's file, checks nothing out and runs no
+# code of the proposal; it finds the open pull request by the run's head commit and labels only that one.
+name: public text label
+on:
+  workflow_run:
+    workflows: ["public text"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  label:
+    name: Label for a maintainer
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Label the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          LABEL_TEXT: The public text check found something a maintainer must read
+        run: |
+          case "$HEAD_SHA" in *[!0-9a-f]*|"") echo "unexpected head sha"; exit 1;; esac
+          query=".[] | select(.headRefOid == \"$HEAD_SHA\") | .number"
+          numbers=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --search "$HEAD_SHA" --json number,headRefOid --jq "$query")
+          if [ -z "$numbers" ]; then echo "no open pull request has head $HEAD_SHA"; exit 0; fi
+          gh label create held-for-text-review --color B60205 --description "$LABEL_TEXT" -R "$GITHUB_REPOSITORY" || true
+          for n in $numbers; do gh pr edit "$n" --add-label held-for-text-review -R "$GITHUB_REPOSITORY"; done
