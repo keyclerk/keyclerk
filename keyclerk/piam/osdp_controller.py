@@ -56,35 +56,37 @@ class SimTransport:
 
 class LibOsdpTransport:
     """libosdp control panel. cp is an osdp.ControlPanel already started (secure channel keys per reader come from
-    OpenBao at start, never from git)."""
+    OpenBao at start, never from git). Needs libosdp 4 or later, whose events and commands are typed objects."""
 
     def __init__(self, cp, pds: list[int]):
         import osdp
+        if not hasattr(osdp, "events"):
+            raise RuntimeError("libosdp 4 or later is needed: this version still has dictionary events; "
+                               "install the version KeyClerk's dev requirements name")
         self.osdp, self.cp, self.pds = osdp, cp, pds
 
     def card_reads(self, timeout: float) -> list:
         out = []
         for pd in self.pds:
             e = self.cp.get_event(pd, timeout=timeout)
-            if e and e.get("event") == self.osdp.Event.CardRead:
-                out.append((pd, e["reader_no"], bytes(e["data"])))
+            if isinstance(e, self.osdp.events.CardRead):
+                out.append((pd, e.reader_no, bytes(e.data)))
         return out
 
     def feedback(self, pd: int, reader: int, granted: bool) -> None:
         o = self.osdp
-        self.cp.submit_command(pd, {
-            "command": o.Command.LED, "reader": reader, "led_number": 0, "control_code": 1,
-            "on_count": 10, "off_count": 10, "timer_count": 20, "temporary": True,
-            "on_color": o.CommandLEDColor.Green if granted else o.CommandLEDColor.Red,
-            "off_color": o.CommandLEDColor.Black})
+        # Set starts the temporary light; code 1 (Cancel) would end it at once and show nothing.
+        self.cp.submit_command(pd, o.commands.LED(reader=reader, led_number=0, temporary=o.commands.TemporaryLEDParams(
+            control_code=o.TemporaryLEDControlCode.Set, on_count=10, off_count=10, timer_count=20,
+            on_color=o.LEDColor.Green if granted else o.LEDColor.Red, off_color=o.LEDColor.Black)))
         if not granted:
-            self.cp.submit_command(pd, {"command": o.Command.Buzzer, "reader": reader, "control_code": 2,
-                                        "on_count": 2, "off_count": 2, "rep_count": 2})
+            self.cp.submit_command(pd, o.commands.Buzzer(reader=reader, control_code=o.BuzzerControlCode.DefaultTone,
+                                                         on_count=2, off_count=2, rep_count=2))
 
     def pulse(self, pd: int, output: int, ms: int) -> None:
         o = self.osdp
-        self.cp.submit_command(pd, {"command": o.Command.Output, "output_no": output, "control_code": 5,
-                                    "timer_count": max(1, ms // 100)})
+        self.cp.submit_command(pd, o.commands.Output(output_no=output, control_code=o.OutputControlCode.TemporaryOn,
+                                                     timer_count=max(1, ms // 100)))
 
 
 class Controller:

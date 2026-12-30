@@ -135,7 +135,8 @@ def osdp_pair():
     import osdp
     a, b = _Pipe(), _Pipe()
     key = osdp.KeyStore.gen_key()
-    cap = osdp.PDCapabilities([(osdp.Capability.LEDControl, 1, 1), (osdp.Capability.AudibleControl, 1, 1),
+    cap = osdp.PDCapabilities([(osdp.Capability.Readers, 1, 2),   # libosdp 4 refuses events of a reader not named here
+                               (osdp.Capability.LEDControl, 1, 1), (osdp.Capability.AudibleControl, 1, 1),
                                (osdp.Capability.OutputControl, 1, 1)])
     pd = osdp.PeripheralDevice(osdp.PDInfo(101, _channel(a, b), scbk=key, flags=[osdp.LibFlag.EnforceSecure]), cap,
                                log_level=osdp.LogLevel.Error)
@@ -158,8 +159,8 @@ def test_the_osdp_controller_works_against_libosdps_reader_over_a_secure_channel
     c = Controller([door], _allow(), KEY, LibOsdpTransport(cp, [101]), events.append, lambda: T0)
 
     def read(card):
-        pd.submit_event({"event": osdp.Event.CardRead, "reader_no": 1, "direction": 0, "length": 8 * len(card),
-                         "format": osdp.CardFormat.Unspecified, "data": card})
+        pd.submit_event(osdp.events.CardRead(reader_no=1, direction=0, bits=8 * len(card),
+                                             format=osdp.CardFormat.Unspecified, data=card))
         deadline = time.time() + 5
         while time.time() < deadline:
             got = c.step(timeout=0.3)
@@ -174,13 +175,20 @@ def test_the_osdp_controller_works_against_libosdps_reader_over_a_secure_channel
         return out
 
     assert read(CARD).granted
+    k = osdp.commands
+
+    def flashes(cmds, colour):   # Set, not Cancel: a cancelled light shows nothing on the reader
+        return any(isinstance(x, k.LED) and x.temporary and x.temporary.on_color == colour
+                   and x.temporary.control_code == osdp.TemporaryLEDControlCode.Set for x in cmds)
+
     cmds = commands()
-    assert any(x["command"] == osdp.Command.LED and x["on_color"] == osdp.CommandLEDColor.Green for x in cmds)
-    assert any(x["command"] == osdp.Command.Output and x["output_no"] == 0 for x in cmds)
+    assert flashes(cmds, osdp.LEDColor.Green)
+    assert any(isinstance(x, k.Output) and x.output_no == 0 and x.timer_count == 30
+               and x.control_code == osdp.OutputControlCode.TemporaryOn for x in cmds)
     assert not read(CARD2).granted
     cmds = commands()
-    assert any(x["command"] == osdp.Command.LED and x["on_color"] == osdp.CommandLEDColor.Red for x in cmds)
-    assert any(x["command"] == osdp.Command.Buzzer for x in cmds)
+    assert flashes(cmds, osdp.LEDColor.Red)
+    assert any(isinstance(x, k.Buzzer) for x in cmds)
     assert [e["status"] for e in events] == ["Success", "Failure"] and c.roll.on_site("hq") == ["ext:anna"]
 
 
