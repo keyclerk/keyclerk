@@ -78,7 +78,7 @@ def call(base, method, path, body=None, cookie=None, csrf=None, signed=True, hea
 def ceiling(serial=1):
     people = [p["anchors"][0] for p in __import__("yaml").safe_load((FIXTURES / "records.yaml").read_text(encoding="utf-8"))["persons"]]
     return {"format": E.CEILING_FORMAT, "edge": "plant-a", "serial": serial, "persons": people, "roles": ["admins", "server-admins"],
-            "targets": ["plc-ssh"], "classes": ["low", "elevated", "privileged"], "max_lease_hours": 24 * 120,
+            "targets": ["plc-ssh"], "classes": ["low", "elevated", "privileged"], "max_lease_hours": 24 * 366,
             "max_offline_hours": 72, "profile": "assured", "remote_reach": "off", "ports": [22],
             "signed_at": "2026-10-23T10:00:00Z"}
 

@@ -47,7 +47,7 @@ def test_a_delegation_never_exceeds_its_parent():
     d3 = next(d for d in doc["delegations"] if d["delegation_id"] == "D-example-0003")
     for change, needle in (({"powers": ["members", "includes"]}, "powers wider"), ({"max_risk": "elevated"}, "max_risk above"),
                            ({"group": "office-staff"}, "outside the parent's subtree"), ({"depth_left": 1}, "depth_left"),
-                           ({"end": "2027-06-01T00:00:00Z"}, "outlives"), ({"max_membership_days": 120}, "max_membership_days")):
+                           ({"end": "2027-06-01T00:00:00Z"}, "outlives"), ({"max_membership_days": 200}, "max_membership_days")):
         bad = {**d3, **change}
         assert any(needle in e for e in D.attenuation_errors(doc, bad)), change
 
