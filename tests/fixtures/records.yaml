@@ -171,15 +171,15 @@ groups:
   - {group_id: sites, parent: all, max_risk: low, carries: []}
 delegations:
   - {delegation_id: D-example-0001, delegate: "idp:7c1f-ann", group: office, powers: [members, subgroups, includes, rules, delegate], max_risk: elevated, max_membership_days: 180, depth_left: 1, start: 2026-10-01T00:00:00Z, end: 2027-03-30T00:00:00Z, by: "idp:2b9e-owner", parent: root, approved_by: ["idp:31ee-ingrid"]}
-  - {delegation_id: D-example-0002, delegate: "idp:91d0-bert", group: sites, powers: [members, delegate], max_risk: low, max_membership_days: 90, depth_left: 1, start: 2026-10-01T00:00:00Z, end: 2027-03-30T00:00:00Z, by: "idp:2b9e-owner", parent: root}
+  - {delegation_id: D-example-0002, delegate: "idp:91d0-bert", group: sites, powers: [members, delegate], max_risk: low, max_membership_days: 180, depth_left: 1, start: 2026-10-01T00:00:00Z, end: 2027-03-30T00:00:00Z, by: "idp:2b9e-owner", parent: root}
   - {delegation_id: D-example-0003, delegate: "idp:44aa-dirk", group: site-wilsele, powers: [members], max_risk: low, max_membership_days: 30, depth_left: 0, start: 2026-10-10T00:00:00Z, end: 2026-12-31T00:00:00Z, by: "idp:91d0-bert", parent: D-example-0002}
 memberships:
   - {membership_id: M-example-0001, group: office-staff, member: {anchor: "idp:91d0-bert"}, by: "idp:7c1f-ann", under: D-example-0001, start: 2026-10-02T00:00:00Z, end: 2027-03-01T00:00:00Z}
-  - {membership_id: M-example-0002, group: site-heverlee, member: {anchor: "idp:55bb-eva"}, by: "idp:91d0-bert", under: D-example-0002, start: 2026-10-05T00:00:00Z, end: 2026-12-31T00:00:00Z}
+  - {membership_id: M-example-0002, group: site-heverlee, member: {anchor: "idp:55bb-eva"}, by: "idp:91d0-bert", under: D-example-0002, start: 2026-10-05T00:00:00Z, end: 2027-03-01T00:00:00Z}
   - {membership_id: M-example-0003, group: office-staff, member: {group: site-heverlee}, by: "idp:7c1f-ann", under: D-example-0001, approved_by: ["idp:91d0-bert"], start: 2026-10-06T00:00:00Z, end: 2027-03-01T00:00:00Z}
   - {membership_id: M-example-0004, group: site-wilsele, member: {anchor: "idp:66cc-finn"}, by: "idp:44aa-dirk", under: D-example-0003, start: 2026-10-12T00:00:00Z, end: 2026-11-10T00:00:00Z}
   - {membership_id: M-example-0005, group: finance, member: {anchor: "idp:77dd-gina"}, by: "idp:7c1f-ann", under: D-example-0001, start: 2026-10-03T00:00:00Z, end: 2027-03-01T00:00:00Z}
-  - {membership_id: M-example-0006, group: admins, member: {anchor: "idp:7c1f-ann"}, by: "idp:2b9e-owner", under: root, approved_by: ["op:7a1e-oscar"], start: 2026-10-01T00:00:00Z, end: 2026-12-31T00:00:00Z}
+  - {membership_id: M-example-0006, group: admins, member: {anchor: "idp:7c1f-ann"}, by: "idp:2b9e-owner", under: root, approved_by: ["op:7a1e-oscar"], start: 2026-10-01T00:00:00Z, end: 2027-09-30T00:00:00Z}
   - {membership_id: M-example-0007, group: office-staff, member: {rule: {attribute: unit, values: [office], source: HR source, max_age_hours: 24}}, by: "idp:7c1f-ann", under: D-example-0001, start: 2026-10-07T00:00:00Z, end: 2027-03-01T00:00:00Z}
   - {membership_id: M-example-0008, group: crisis-team, member: {anchor: "idp:77dd-gina"}, by: "idp:2b9e-owner", under: root, standby_from: high, start: 2026-10-01T00:00:00Z, end: 2027-09-30T00:00:00Z}
   - {membership_id: M-example-0009, group: site-office, member: {anchor: "idp:7c1f-ann"}, by: "idp:2b9e-owner", under: root, approved_by: ["idp:31ee-ingrid"], start: 2026-10-01T00:00:00Z, end: 2027-09-30T00:00:00Z}

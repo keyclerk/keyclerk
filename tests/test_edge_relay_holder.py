@@ -20,7 +20,7 @@ def test_relay_for_one_lease_goes_only_to_that_leases_holder(two_holder_server):
     assert code == 422, "relay for Ann's lease accepted for another holder (Gina)"
 
 GINA_ADMIN = ('  - {membership_id: M-example-0099, group: admins, member: {anchor: "idp:77dd-gina"}, by: "idp:2b9e-owner", '
-              'under: root, approved_by: ["op:7a1e-oscar"], start: 2026-10-01T00:00:00Z, end: 2026-12-31T00:00:00Z}\n')
+              'under: root, approved_by: ["op:7a1e-oscar"], start: 2026-10-01T00:00:00Z, end: 2027-09-30T00:00:00Z}\n')
 
 
 @pytest.fixture
