@@ -382,9 +382,11 @@ class Model:
                   s.kill_since, s.incident, False, s.env, s.dup, False, s.on2)
         return s
 
-    def explore(self, limit: int = 3_000_000):
+    def explore(self, limit: int = 3_000_000, until: tuple = ()):
+        """Every reachable state, or, with `until`, only as far as the first step that has broken every property in it:
+        enough to prove that a broken variant breaks what it names."""
         seen, queue, found = {init()}, deque([init()]), {}
-        while queue:
+        while queue and not (until and all(p in found for p in until)):
             a = queue.popleft()
             for st in self.steps(a):
                 if st.label in ADVERSARIAL:

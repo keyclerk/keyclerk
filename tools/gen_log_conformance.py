@@ -193,8 +193,9 @@ def main() -> int:
            "pinned": PINNED,
            "links": {"cases": links}, "checkpoints": {"cases": checkpoints}, "tree": {"cases": tree},
            "logs": {"cases": logs}}
-    OUT.write_text(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n")
-    print(f"{OUT.relative_to(ROOT)}: {log_conformance.count(doc)} cases")
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT      # a test writes its own copy: others read this file
+    out.write_text(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n")
+    print(f"{out}: {log_conformance.count(doc)} cases")
     return 0
 
 

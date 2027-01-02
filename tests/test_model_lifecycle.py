@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: EUPL-1.2
-"""Decision 0035: the external-user lifecycle model explored exhaustively on every run. The rule as drafted, with the
-adversarial review's organisation rules, holds every property; each broken variant breaks the properties it names, starting with
-the fault the adoption walk found (expiry only from recertification)."""
+"""Decision 0035: the external-user lifecycle model on every run. The rule as drafted, with the adversarial review's
+organisation rules, is explored exhaustively and holds every property; each broken variant is explored until it has
+broken the properties it names, starting with the fault the adoption walk found (expiry only from recertification)."""
 import sys
 from pathlib import Path
 
@@ -14,8 +14,9 @@ from model_lifecycle import CASES, STATE_PROPS, STEP_PROPS, Model, broke_as_inte
 @pytest.mark.parametrize("name", list(CASES))
 def test_the_rule_holds_and_each_broken_variant_breaks_its_property(name):
     bad, must_break = CASES[name]
-    states, found = Model(bad).explore()
-    assert states > 1000
+    assert bad is None or must_break, "a broken variant names what it breaks, or it would be explored in full and prove nothing"
+    states, found = Model(bad).explore(until=must_break)
+    assert bad is not None or states > 1000          # the rule itself: every reachable state, never stopped early
     assert broke_as_intended(bad, must_break, found), sorted(found)
 
 

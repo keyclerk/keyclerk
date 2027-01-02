@@ -10,14 +10,12 @@ ROOT = Path(__file__).resolve().parent.parent
 FILE = ROOT / "tests" / "conformance" / "lobby-crypto.json"
 
 
-def test_the_committed_vectors_are_what_the_generator_writes(tmp_path, monkeypatch):
-    before = FILE.read_text(encoding="utf-8")
-    try:
-        subprocess.run([sys.executable, str(ROOT / "tools" / "gen_lobby_conformance.py")], check=True,
-                       capture_output=True)
-        assert FILE.read_text(encoding="utf-8") == before, "regenerate: python tools/gen_lobby_conformance.py"
-    finally:
-        FILE.write_text(before, encoding="utf-8", newline="\n")
+def test_the_committed_vectors_are_what_the_generator_writes(tmp_path):
+    out = tmp_path / FILE.name
+    subprocess.run([sys.executable, str(ROOT / "tools" / "gen_lobby_conformance.py"), str(out)], check=True,
+                   capture_output=True)
+    assert out.read_text(encoding="utf-8") == FILE.read_text(encoding="utf-8"), \
+        "regenerate: python tools/gen_lobby_conformance.py"
 
 
 def test_the_vectors_cover_refusals_on_every_layer():
