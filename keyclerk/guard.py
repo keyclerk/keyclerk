@@ -9,9 +9,12 @@ deployment sees what it gets; a violation raises InputRejected with a reason tha
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
+import threading
 import urllib.parse
+from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
@@ -85,7 +88,45 @@ def read_bounded(path: Path, max_bytes: int = MAX_FILE_BYTES) -> str:
         raise InputRejected(f"{path.name} is not UTF-8") from e
 
 
+# One change reads the same records text several times (to check, to sign, to read back). Parsing is the slow part, so the
+# last few accepted documents are kept and an identical text gets its own copy. The parser stays the strict Python one:
+# libyaml accepts malformed documents it refuses. Only accepted documents are kept, the whole text is the key,
+# and nobody gets the kept document itself.
+KEPT_DOCUMENTS = 4
+KEPT_CHARACTERS = 8 * 1024 * 1024        # of all kept texts together; a longer text is parsed every time
+_kept: OrderedDict[str, object] = OrderedDict()
+_kept_lock = threading.Lock()
+
+
+def _own(node):
+    """A copy that shares nothing that can change. Without aliases a document is a tree, so a plain walk is enough."""
+    kind = type(node)
+    if kind is dict:
+        return {k: _own(v) for k, v in node.items()}      # keys are scalars (_shape)
+    if kind is list:
+        return [_own(v) for v in node]
+    if kind in (str, int, float, bool, type(None)):
+        return node
+    return copy.deepcopy(node)                            # dates, sets, bytes, pairs
+
+
 def load_yaml_text(text: str, name: str = "document"):
+    with _kept_lock:
+        if text in _kept:
+            _kept.move_to_end(text)
+            return _own(_kept[text])
+    doc = _parse_yaml(text, name)
+    if len(text) <= KEPT_CHARACTERS:
+        mine = _own(doc)
+        with _kept_lock:
+            _kept[text] = mine
+            _kept.move_to_end(text)
+            while len(_kept) > KEPT_DOCUMENTS or sum(map(len, _kept)) > KEPT_CHARACTERS:
+                _kept.popitem(last=False)
+    return doc
+
+
+def _parse_yaml(text: str, name: str):
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
         raise InputRejected(f"{name} is above {MAX_FILE_BYTES} bytes")
     try:
