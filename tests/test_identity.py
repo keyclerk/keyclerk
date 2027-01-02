@@ -28,7 +28,7 @@ def doc():
 
 def member(d, mid, gid, anchor):
     d["memberships"].append({"membership_id": mid, "group": gid, "member": {"anchor": anchor}, "by": "idp:2b9e-owner",
-                             "under": "root", "start": "2026-10-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"})
+                             "under": "root", "start": "2026-10-01T00:00:00Z", "end": "2027-09-30T00:00:00Z"})
 
 
 def errors_of(d, mid):
@@ -101,7 +101,7 @@ def test_an_include_already_raises_the_included_group_so_a_daily_account_is_refu
     member(d, "M-t-7", "office-staff", KAI)
     d["memberships"].append({"membership_id": "M-t-8", "group": "admins", "member": {"group": "office-staff"},
                              "by": "idp:2b9e-owner", "under": "root", "start": "2026-10-01T00:00:00Z",
-                             "end": "2027-01-01T00:00:00Z"})
+                             "end": "2027-09-30T00:00:00Z"})
     errs = [e for e in D.check(d) if e.startswith("M-t-7:")]
     assert any("admin persona, not a daily account" in e for e in errs)   # office-staff is privileged by nesting
     assert KAI not in D.effective_members(d, "admins", AT)
@@ -114,7 +114,7 @@ def test_rules_never_reach_a_privileged_group_and_enforce_judges_every_effective
     d["memberships"].append({"membership_id": "M-t-9", "group": "admins", "by": "idp:2b9e-owner", "under": "root",
                              "member": {"rule": {"attribute": "unit", "values": ["it"], "source": "HR source",
                                                  "max_age_hours": 24}},
-                             "approved_by": ["idp:31ee-ingrid"], "start": "2026-10-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"})
+                             "approved_by": ["idp:31ee-ingrid"], "start": "2026-10-01T00:00:00Z", "end": "2027-09-30T00:00:00Z"})
     assert any("named members only, never a rule" in e for e in D.check(d) if e.startswith("M-t-9:"))
     d = doc()
     kai = next(p for p in d["persons"] if p["person"] == "kai")
