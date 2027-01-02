@@ -3,6 +3,11 @@
 Each release's notes come from its section here. Earlier entries are the releases' own one-line summaries;
 the decision records (docs/decisions) hold the reasoning.
 
+## Unreleased
+- Records: an identical text is parsed once, and every reader gets its own copy, so a change that reads the same records
+  several times (to check, to sign, to read back) is faster. The strict parser and every refusal are unchanged; the last
+  four accepted documents are kept in memory, 8 million characters together at most.
+
 ## 0.32.1 (2026-12-04)
 - The reconciler's writer and reader can authenticate with private_key_jwt (RFC 7523) instead of a client secret:
   `python -m keyclerk.clientkey new|jwks` makes a P-256 key and prints its public JWKS for the client.

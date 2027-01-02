@@ -23,11 +23,11 @@ CUSTODIAN_ONLY = ("one body per position", "more than 500", "root or head", "ove
                   "not a statement")   # the custodian's own state, not a property of the bytes
 
 
-def test_the_vectors_are_the_generators():
-    before = VECTORS.read_bytes()
-    subprocess.run([sys.executable, str(ROOT / "tools" / "gen_custodian_conformance.py")], check=True,
+def test_the_vectors_are_the_generators(tmp_path):
+    out = tmp_path / VECTORS.name
+    subprocess.run([sys.executable, str(ROOT / "tools" / "gen_custodian_conformance.py"), str(out)], check=True,
                    capture_output=True)
-    assert VECTORS.read_bytes() == before, "regenerate tests/conformance/custodian.json"
+    assert out.read_bytes() == VECTORS.read_bytes(), "regenerate tests/conformance/custodian.json"
 
 
 def steps():

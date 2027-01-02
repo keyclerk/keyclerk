@@ -127,8 +127,9 @@ def relay_cases() -> dict:
 def main() -> int:
     data = {"about": "tools/gen_lobby_conformance.py; replayed by go/kccanon and tests/test_lobby_conformance.py",
             "canonical": canon_cases(), "seal": seal_cases(), "relay": relay_cases()}
-    OUT.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    print(f"wrote {OUT.relative_to(ROOT)}")
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT      # a test writes its own copy: others read this file
+    out.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {out}")
     return 0
 
 

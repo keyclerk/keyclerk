@@ -99,8 +99,9 @@ def main() -> int:
          "not a kc-checkpoint-v1 body")
     doc = {"format": "kc-custodian-vectors-v1", "realm": REALM, "origin": ORIGIN, "seed": SEED.hex(),
            "public": key.public_key().public_bytes_raw().hex(), "steps": steps}
-    OUT.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    print(f"{len(steps)} steps in {OUT.relative_to(ROOT)}")
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT      # a test writes its own copy: others read this file
+    out.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(steps)} steps in {out}")
     return 0
 
 

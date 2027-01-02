@@ -22,9 +22,10 @@ def test_every_case_gives_its_recorded_verdict():
 
 def test_the_generator_writes_the_same_file(tmp_path):
     """Fixed seed keys and deterministic signatures: the file is reproducible, so a format change shows as a diff."""
-    before = FILE.read_bytes()
-    subprocess.run([sys.executable, str(ROOT / "tools" / "gen_log_conformance.py")], check=True, capture_output=True)
-    assert FILE.read_bytes() == before
+    out = tmp_path / FILE.name
+    subprocess.run([sys.executable, str(ROOT / "tools" / "gen_log_conformance.py"), str(out)], check=True,
+                   capture_output=True)
+    assert out.read_bytes() == FILE.read_bytes()
 
 
 def test_each_refusal_is_refused_for_its_own_reason():
